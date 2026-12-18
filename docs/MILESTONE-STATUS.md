@@ -1,7 +1,7 @@
 # Status Milestone
 
 Catatan jujur apa yang sudah dan belum dikerjakan, beserta keputusan
-implementasi yang diambil di M0–M5.
+implementasi yang diambil di M0–M6.
 
 ## Selesai
 
@@ -198,6 +198,39 @@ implementasi yang diambil di M0–M5.
   mengikuti tanggal fase pertama. Soft-cap terpusat di
   `StatsLogic.isSoftCapReached` (TC-DT-01).
 
+### M6 — Compliance kit & aset Play Store (bagian repo)
+- `store/` berisi kit lengkap: kebijakan privasi ID+EN
+  (`privacy-policy-id.md`, `privacy-policy-en.md`) yang klaimnya
+  sesuai kode nyata (tanpa `INTERNET`, data lokal, listener
+  counter-only, `allowBackup=false`, daftar izin persis manifest),
+  versi HTML statis `store/site/privacy.html` (tanpa JS/tracker/font
+  eksternal), listing ID+EN dengan batas karakter terhitung
+  (`store/check-listing.py`: judul 30/30, singkat 78/80 & 75/80,
+  lengkap 2610/4000 & 2609/4000), jawaban Play Console
+  (`play-console-answers.md`: Data Safety No, IARC, Ads No, target
+  18+, deklarasi FGS `specialUse` + dampak penolakan, justifikasi
+  izin sensitif, naskah video demo 45–60 detik), rencana 7 screenshot
+  ID+EN (`SCREENSHOTS.md`, diambil pemilik di HP — bukan mockup), dan
+  `ROLLOUT-CHECKLIST.md` urutan langkah pemilik sampai production
+  staged 10/25/50/100 + pantau Android Vitals + halt/rollback.
+- Kebijakan privasi **live** di GitHub Pages dari branch yatim
+  `gh-pages` (hanya `index.html` + `privacy.html`):
+  https://ardhi9696.github.io/shuuchuu/privacy.html — terverifikasi
+  HTTP 200 pada 18 Desember 2026. API pengaktifan Pages menolak token
+  (403), tetapi situs terbangun otomatis dari branch-nya; langkah
+  manual + cara menerbitkan ulang ada di `store/README.md`.
+  Placeholder email dukungan di halaman live **wajib diganti pemilik**
+  sebelum submit Play Console.
+- Aset grafis programatis (`store/generate-assets.py`, PIL): ikon
+  `store/assets/icon-512.png` 512×512 dan feature graphic
+  `store/assets/feature-graphic-1024x500.png` 1024×500 — cap hanko
+  lingkaran Torii Vermilion berisi kanji 集中 (Noto Serif CJK JP
+  Bold) di atas Sumi, diagram siklus 4 fase berwarna. Dimensi/format
+  terverifikasi `file` + PIL dan dilihat visual.
+- Ikon launcher final menggantikan ikon sementara M0: adaptive icon
+  vector hanko yang sama (outline kanji diekstrak dari font CJK),
+  latar Sumi; dibuktikan build CI.
+
 ## Keputusan yang dicatat
 
 - **Manifest bertahap.** M0–M2 hanya `VIBRATE` + `<queries>`; M3
@@ -266,16 +299,22 @@ implementasi yang diambil di M0–M5.
   cadangan fase menjalankan transisi di latar belakang; bila proses
   tetap mati melewati akhir fase, fase ditutup saat aplikasi/service
   hidup lagi dan fase berikutnya beranchor dari saat itu.
-- **Ikon launcher sementara** (lingkaran hanko vermilion vektor); ikon
-  final adalah pekerjaan M6.
+- **Ikon launcher final sejak M6**: hanko vermilion + kanji 集中,
+  identik dengan ikon Play Store 512×512.
 - **R8/minify + shrink resources aktif sejak M5**; signing hanya dari
   properti lokal pemilik, CI membangun unsigned.
 
-## Belum dikerjakan (bukan bagian M0–M5)
+## Belum dikerjakan (langkah pemilik, bukan bagian repo)
 
 - Uji perangkat fisik/OEM/OLED/API 26: checklist siap di
   `docs/DEVICE-TEST-CHECKLIST.md`, dijalankan pemilik perangkat.
-- M6 compliance Play Store, aset, closed test, rollout.
+- Isi email dukungan asli menggantikan placeholder di kebijakan
+  privasi + listing, lalu terbitkan ulang halaman Pages.
+- Keystore release + build AAB bertanda tangan (`docs/RELEASING.md`).
+- Screenshot 7 layar + video demo reviewer di HP fisik.
+- Play Console: internal testing → closed testing (syarat
+  tester/durasi mengikuti akun) → production staged rollout,
+  mengikuti `store/ROLLOUT-CHECKLIST.md`.
 
 ## Belum terverifikasi
 

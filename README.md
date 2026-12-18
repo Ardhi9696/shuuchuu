@@ -105,7 +105,18 @@ tangan lokal: [`docs/RELEASING.md`](docs/RELEASING.md).
   (tanpa keystore di repo), penjaga merged manifest di CI, audit
   kontras WCAG/aksesibilitas/cold-start/leak. Uji OEM/OLED fisik
   adalah checklist pemilik perangkat, belum dijalankan.
-- [ ] **M6** — Compliance Play Store, aset, closed test, rollout.
+- [x] **M6 (kit repo)** — Compliance Play Store: kebijakan privasi
+  ID+EN live di GitHub Pages
+  (https://ardhi9696.github.io/shuuchuu/privacy.html), listing ID+EN
+  terhitung batas karakternya, jawaban Data Safety/IARC/deklarasi FGS
+  `specialUse` + izin sensitif + naskah video demo, ikon 512×512 &
+  feature graphic 1024×500 programatis (hanko vermilion 集中, sama
+  dengan ikon launcher final), rencana 7 screenshot, dan checklist
+  rollout — semuanya di [`store/`](store/README.md). Yang tersisa
+  adalah langkah pemilik: checklist perangkat fisik, keystore,
+  screenshot & video demo, isi email dukungan, Play Console
+  (internal → closed → production bertahap) mengikuti
+  [`store/ROLLOUT-CHECKLIST.md`](store/ROLLOUT-CHECKLIST.md).
 
 Detail arsitektur dan catatan keputusan: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 dan [`docs/MILESTONE-STATUS.md`](docs/MILESTONE-STATUS.md).
