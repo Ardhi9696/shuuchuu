@@ -61,14 +61,34 @@ jobs:
         run: |
           set +x
           umask 077
-          printf '%s' "$SHUUCHUU_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/shuuchuu-release.jks"
+          # Toleransi whitespace/newline dari clipboard saat secret diisi.
+          if ! printf '%s' "$SHUUCHUU_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/shuuchuu-release.jks" 2>/tmp/base64-error.txt; then
+            echo "::error::SHUUCHUU_KEYSTORE_BASE64 bukan base64 valid. Encode ulang file .jks (base64 -w 0) lalu perbarui secret-nya."
+            exit 1
+          fi
           chmod 600 "$RUNNER_TEMP/shuuchuu-release.jks"
+          echo "Keystore ter-decode: $(stat -c%s "$RUNNER_TEMP/shuuchuu-release.jks") byte."
           # Verifikasi password + alias sejak awal (password lewat env,
-          # bukan command line). Output keytool tidak memuat secret.
-          keytool -list \
+          # bukan command line). Pesan error keytool tidak memuat nilai
+          # secret; alias yang terbaca dari keystore aman ditampilkan
+          # untuk membantu mencocokkan SHUUCHUU_KEY_ALIAS.
+          if ! keytool -list \
             -keystore "$RUNNER_TEMP/shuuchuu-release.jks" \
             -storepass:env SHUUCHUU_KEYSTORE_PASSWORD \
-            -alias "$SHUUCHUU_KEY_ALIAS" > /dev/null
+            > /tmp/keytool-list.txt 2>/tmp/keytool-error.txt; then
+            echo "::error::Keystore tidak bisa dibuka. Penyebab tersering: SHUUCHUU_KEYSTORE_PASSWORD salah, atau SHUUCHUU_KEYSTORE_BASE64 bukan file .jks yang utuh."
+            sed -E 's/(password|Password)[^ ]*/\1 ***/g' /tmp/keytool-error.txt | head -n 5
+            exit 1
+          fi
+          if ! keytool -list \
+            -keystore "$RUNNER_TEMP/shuuchuu-release.jks" \
+            -storepass:env SHUUCHUU_KEYSTORE_PASSWORD \
+            -alias "$SHUUCHUU_KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::Alias pada secret SHUUCHUU_KEY_ALIAS tidak ditemukan di keystore. Alias yang ada di keystore:"
+            grep -iE '^[A-Za-z0-9._-]+,' /tmp/keytool-list.txt | cut -d, -f1 || true
+            echo "Perbarui secret SHUUCHUU_KEY_ALIAS agar sama persis dengan salah satu alias di atas."
+            exit 1
+          fi
           echo "Keystore ter-decode dan alias terverifikasi."
 
       - name: Read version

@@ -72,12 +72,28 @@ itu normal. Repo publik aman: secret hanya tersedia untuk workflow
 di repo ini, dan `release.yml` hanya berjalan manual dari branch
 `main` (bukan push/PR/fork).
 
+## Kebijakan versi setiap update
+
+Setiap update yang dirilis (APK/AAB baru untuk pengguna atau Play
+Console) **wajib** disertai kenaikan versi dan catatan fix:
+
+- `versionCode` naik **+1** setiap rilis (1 → 2 → 3 → ...).
+  **Jangan pernah merilis dua build berbeda dengan `versionCode`
+  yang sama.**
+- `versionName` naik patch untuk fix (`1.0.0` → `1.0.1` → ...),
+  minor untuk fitur besar (`1.1.0`).
+- Catatan fix ditulis di pesan commit dan catatan rilis
+  (GitHub Release / Play Console) — apa yang diperbaiki sejak
+  versi sebelumnya, bukan sekadar "update".
+
+Rilis pertama adalah `1.0.0` / `versionCode 1`.
+
 ## Menjalankan build release bertanda tangan
 
-1. Naikkan `versionCode` (dan `versionName` bila perlu) di
-   `app/build.gradle.kts`, commit + push ke `main`. **Setiap
-   unggahan ke Play Console wajib `versionCode` baru yang lebih
-   besar.**
+1. Naikkan `versionCode` +1 dan `versionName` sesuai kebijakan di
+   atas di `app/build.gradle.kts`, commit + push ke `main`.
+   **Setiap unggahan ke Play Console wajib `versionCode` baru yang
+   lebih besar.**
 2. Di GitHub: tab **Actions → Release (signed) → Run workflow**,
    branch `main`, lalu **Run workflow**.
 3. Workflow menjalankan unit test, `bundleRelease` +
