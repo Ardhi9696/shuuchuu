@@ -1,0 +1,386 @@
+package com.shuuchuu.app.platform.service
+
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
+import com.shuuchuu.app.core.designsystem.ShuuchuuHaptics
+import com.shuuchuu.app.core.permission.PermissionChecker
+import com.shuuchuu.app.data.prefs.SessionPreferences
+import com.shuuchuu.app.data.prefs.SessionPreferencesDataStore
+import com.shuuchuu.app.domain.model.ShuuchuuMode
+import com.shuuchuu.app.domain.oslogic.FlipEvent
+import com.shuuchuu.app.domain.oslogic.OverlayDecision
+import com.shuuchuu.app.domain.oslogic.OverlayPolicy
+import com.shuuchuu.app.domain.session.OrchestratorOutcome
+import com.shuuchuu.app.domain.session.SessionOrchestrator
+import com.shuuchuu.app.domain.session.SessionSnapshot
+import com.shuuchuu.app.platform.alarm.PhaseAlarmScheduler
+import com.shuuchuu.app.platform.detector.CallStateMonitor
+import com.shuuchuu.app.platform.detector.ForegroundAppDetector
+import com.shuuchuu.app.platform.detector.InstalledAppsProvider
+import com.shuuchuu.app.platform.overlay.OverlayWindowManager
+import com.shuuchuu.app.platform.sensor.FlipPhoneMonitor
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * Foreground service specialUse (M3): hidup hanya selama sesi aktif.
+ * Tugasnya men-tick orkestrator di latar belakang, polling aplikasi
+ * foreground 600 ms saat layar menyala, menampilkan overlay, memantau
+ * flip phone & panggilan, merekonsiliasi DND, dan menjaga notifikasi
+ * persisten fase/sisa waktu. Saat STANDBY service berhenti total
+ * (baterai nol).
+ */
+@AndroidEntryPoint
+class ShuuchuuMonitorService : Service() {
+
+    @Inject
+    lateinit var orchestrator: SessionOrchestrator
+
+    @Inject
+    lateinit var preferencesStore: SessionPreferencesDataStore
+
+    @Inject
+    lateinit var permissionChecker: PermissionChecker
+
+    @Inject
+    lateinit var foregroundAppDetector: ForegroundAppDetector
+
+    @Inject
+    lateinit var installedAppsProvider: InstalledAppsProvider
+
+    @Inject
+    lateinit var callStateMonitor: CallStateMonitor
+
+    @Inject
+    lateinit var overlayWindowManager: OverlayWindowManager
+
+    @Inject
+    lateinit var flipPhoneMonitor: FlipPhoneMonitor
+
+    @Inject
+    lateinit var dndController: DndController
+
+    @Inject
+    lateinit var phaseAlarmScheduler: PhaseAlarmScheduler
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var loopJob: Job? = null
+    private var screenOn = true
+    private var lastSnapshot: SessionSnapshot? = null
+    private var lastNotifiedSecond = -1L
+    private var lastPhaseEndEpochMs = 0L
+    private var flipPhaseKey: String? = null
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOn = false
+                    // Polling berhenti saat layar mati; overlay disembunyikan
+                    // supaya bangun layar tidak disambut window basi.
+                    overlayWindowManager.hide()
+                }
+                Intent.ACTION_SCREEN_ON -> screenOn = true
+            }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ShuuchuuNotifications.ensureChannels(this)
+        screenOn = getSystemService(PowerManager::class.java)?.isInteractive != false
+        registerReceiver(
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            },
+        )
+        overlayWindowManager.onEmergencyExit = {
+            scope.launch {
+                runCatching { handleOutcome(orchestrator.emergencyExit()) }
+                    .onFailure { Log.e(TAG, "Emergency exit dari overlay gagal", it) }
+            }
+        }
+        flipPhoneMonitor.onFlipEvent = { event ->
+            when (event) {
+                FlipEvent.WARN -> ShuuchuuHaptics(this).play(com.shuuchuu.app.core.designsystem.ShuuchuuHapticPattern.FLIP_REMINDER)
+                FlipEvent.GRACE_EXPIRED -> scope.launch {
+                    runCatching { orchestrator.markCurrentPhaseUnclean() }
+                        .onFailure { Log.e(TAG, "Menandai fase tidak bersih gagal", it) }
+                }
+                FlipEvent.NONE -> Unit
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForegroundWithNotification(lastSnapshot)
+        if (loopJob?.isActive != true) {
+            loopJob = scope.launch { runLoop() }
+        }
+        return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // START_STICKY + anchor DataStore: status direkonstruksi saat
+        // service dihidupkan ulang sistem (Dok. 04 §4.4.1).
+        Log.i(TAG, "Task dihapus; service tetap menjaga sesi aktif")
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        loopJob?.cancel()
+        overlayWindowManager.hide()
+        overlayWindowManager.onEmergencyExit = null
+        flipPhoneMonitor.stop()
+        flipPhoneMonitor.onFlipEvent = null
+        runCatching { unregisterReceiver(screenReceiver) }
+            .onFailure { Log.w(TAG, "Unregister receiver layar gagal", it) }
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun startForegroundWithNotification(snapshot: SessionSnapshot?) {
+        val notification =
+            ShuuchuuNotifications.foregroundNotification(this, snapshot)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    ShuuchuuNotifications.ID_FOREGROUND,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            } else {
+                startForeground(ShuuchuuNotifications.ID_FOREGROUND, notification)
+            }
+        }.onFailure { error ->
+            Log.e(TAG, "startForeground gagal", error)
+        }
+    }
+
+    private suspend fun runLoop() {
+        // Seed whitelist sistem ke app_rules sekali per service hidup,
+        // supaya aturan selalu-allowed tercatat jujur di database.
+        seedSystemWhitelist()
+        while (true) {
+            val prefs = runCatching { preferencesStore.preferences.first() }
+                .onFailure { Log.e(TAG, "Membaca preferensi di service gagal", it) }
+                .getOrNull()
+            if (prefs == null) {
+                delay(TICK_MS)
+                continue
+            }
+            if (prefs.activeMode == ShuuchuuMode.STANDBY) {
+                shutdown(prefs)
+                return
+            }
+            runCatching { handleOutcome(orchestrator.tick()) }
+                .onFailure { Log.e(TAG, "Tick orkestrator di service gagal", it) }
+
+            val currentPrefs = runCatching { preferencesStore.preferences.first() }
+                .getOrDefault(prefs)
+            if (currentPrefs.activeMode == ShuuchuuMode.STANDBY) {
+                shutdown(currentPrefs)
+                return
+            }
+            reconcileOsFeatures(currentPrefs)
+            delay(TICK_MS)
+        }
+    }
+
+    private suspend fun shutdown(prefs: SessionPreferences) {
+        overlayWindowManager.hide()
+        flipPhoneMonitor.stop()
+        phaseAlarmScheduler.cancel()
+        runCatching { dndController.reconcile(prefs) }
+            .onFailure { Log.e(TAG, "Rekonsiliasi DND saat berhenti gagal", it) }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun handleOutcome(outcome: OrchestratorOutcome) {
+        when (outcome) {
+            OrchestratorOutcome.Idle -> {
+                lastSnapshot = null
+                overlayWindowManager.snapshotFlow.value = null
+            }
+            is OrchestratorOutcome.Running -> {
+                lastSnapshot = outcome.snapshot
+                overlayWindowManager.snapshotFlow.value = outcome.snapshot
+                if (outcome.phaseChanged) {
+                    ShuuchuuHaptics(this).playForMode(outcome.snapshot.state.mode)
+                    lastNotifiedSecond = -1L
+                }
+                updateNotification(outcome.snapshot)
+                schedulePhaseBackupAlarm(outcome.snapshot)
+            }
+            is OrchestratorOutcome.Finished -> {
+                lastSnapshot = null
+                overlayWindowManager.snapshotFlow.value = null
+                overlayWindowManager.hide()
+                val result = outcome.result
+                ShuuchuuNotifications.notify(
+                    this,
+                    ShuuchuuNotifications.ID_SUMMARY,
+                    ShuuchuuNotifications.summaryNotification(
+                        this,
+                        title = when {
+                            result.emergencyExit -> "Kunci dibuka"
+                            result.prepareSleep -> "Prepare Sleep selesai"
+                            result.completed -> "Blok selesai"
+                            else -> "Blok berakhir"
+                        },
+                        text = "${result.presetName} · +${result.expEarned} EXP",
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun updateNotification(snapshot: SessionSnapshot) {
+        val second = snapshot.remainingMs / 1_000L
+        if (second == lastNotifiedSecond && !snapshot.awaitingFocusDecision) return
+        lastNotifiedSecond = second
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        runCatching {
+            manager?.notify(
+                ShuuchuuNotifications.ID_FOREGROUND,
+                ShuuchuuNotifications.foregroundNotification(this, snapshot),
+            )
+        }.onFailure { Log.w(TAG, "Update notifikasi service gagal", it) }
+    }
+
+    private fun schedulePhaseBackupAlarm(snapshot: SessionSnapshot) {
+        val phaseEnd = snapshot.state.phaseEndEpochMs
+        if (phaseEnd == lastPhaseEndEpochMs) return
+        lastPhaseEndEpochMs = phaseEnd
+        // FOCUS: alarm di akhir fase hanya membangunkan untuk prompt
+        // overtime; transisi paksa tetap di cap +30 oleh orkestrator.
+        phaseAlarmScheduler.schedulePhaseEnd(phaseEnd)
+    }
+
+    /** Overlay, flip, DND — dievaluasi tiap tick, semua degradasi aman. */
+    private suspend fun reconcileOsFeatures(prefs: SessionPreferences) {
+        overlayWindowManager.wakeHour = prefs.wakeHour
+        overlayWindowManager.wakeMinute = prefs.wakeMinute
+
+        runCatching { dndController.reconcile(prefs) }
+            .onFailure { Log.e(TAG, "Rekonsiliasi DND gagal", it) }
+
+        reconcileFlip(prefs)
+
+        if (!screenOn) {
+            overlayWindowManager.hide()
+            return
+        }
+        val foregroundPackage = foregroundAppDetector.foregroundPackage()
+        val decision = OverlayPolicy.decide(
+            mode = prefs.activeMode,
+            foregroundPackage = foregroundPackage,
+            ownPackage = packageName,
+            absoluteWhitelist = installedAppsProvider.absoluteWhitelist(),
+            launcherPackages = installedAppsProvider.launcherPackages(),
+            rules = runCatching { orchestrator.appRules() }
+                .onFailure { Log.e(TAG, "Membaca app_rules gagal", it) }
+                .getOrDefault(emptyMap()),
+            callActive = callStateMonitor.isCallActive(),
+        )
+        if (decision != OverlayDecision.HIDE &&
+            !permissionChecker.canDrawOverlays()
+        ) {
+            // Izin overlay belum ada/dicabut: penguncian in-app saja.
+            overlayWindowManager.hide()
+            return
+        }
+        overlayWindowManager.apply(decision)
+    }
+
+    private fun reconcileFlip(prefs: SessionPreferences) {
+        val shouldRun = prefs.flipPhoneEnabled &&
+            (prefs.activeMode == ShuuchuuMode.OFFLINE_REST ||
+                prefs.activeMode == ShuuchuuMode.COOLDOWN)
+        if (!shouldRun) {
+            if (flipPhoneMonitor.isRunning) flipPhoneMonitor.stop()
+            flipPhaseKey = null
+            return
+        }
+        val phaseKey = "${prefs.activeBlockId}:${prefs.activeMode}:${prefs.cycleIndex}"
+        if (!flipPhoneMonitor.isRunning) {
+            flipPhoneMonitor.start()
+            flipPhaseKey = phaseKey
+        } else if (flipPhaseKey != phaseKey) {
+            flipPhoneMonitor.resetPhase()
+            flipPhaseKey = phaseKey
+        }
+    }
+
+    private fun seedSystemWhitelist() {
+        runCatching {
+            val existing = orchestrator.appRules()
+            installedAppsProvider.absoluteWhitelist().forEach { pkg ->
+                if (existing[pkg]?.alwaysAllowed != true) {
+                    orchestrator.upsertAppRule(
+                        packageName = pkg,
+                        blockedInFocus = false,
+                        notifMuted = false,
+                        alwaysAllowed = true,
+                    )
+                }
+            }
+        }.onFailure { Log.e(TAG, "Seeding whitelist sistem gagal", it) }
+    }
+
+    companion object {
+        private const val TAG = "ShuuchuuMonitorService"
+
+        /** Polling UsageEvents 600 ms hanya saat layar menyala. */
+        const val TICK_MS = 600L
+    }
+}
+
+/** Helper memulai/menghentikan monitor service dari UI & receiver. */
+object SessionServiceController {
+
+    fun start(context: Context) {
+        runCatching {
+            val intent = Intent(context, ShuuchuuMonitorService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }.onFailure { error ->
+            // Mis. ForegroundServiceStartNotAllowedException dari
+            // konteks latar belakang: timer in-app tetap berjalan,
+            // alarm cadangan fase tetap dipasang pemanggil.
+            Log.w(TAG, "Memulai monitor service gagal (degradasi in-app)", error)
+        }
+    }
+
+    fun stop(context: Context) {
+        runCatching {
+            context.stopService(Intent(context, ShuuchuuMonitorService::class.java))
+        }.onFailure { Log.w(TAG, "Menghentikan monitor service gagal", it) }
+    }
+
+    private const val TAG = "SessionServiceController"
+}

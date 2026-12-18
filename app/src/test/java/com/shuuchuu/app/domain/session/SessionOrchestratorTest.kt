@@ -341,4 +341,72 @@ class SessionOrchestratorTest {
         assertEquals(7_500L, archives[0].total_exp)
         assertEquals("MASTER", archives[0].peak_rank)
     }
+
+    @Test
+    fun tidurTerjadwalDurasiPanjangSampaiBangun() = runBlocking {
+        // Kunci 22:00-06:00 = 8 jam, di luar batas manual 30-90 menit.
+        val outcome = orchestrator.startScheduledPrepareSleep(
+            durationSec = 8L * 3600L,
+            nightDate = "2026-12-18",
+        )
+        val snapshot = (outcome as OrchestratorOutcome.Running).snapshot
+        assertEquals(ShuuchuuMode.PREPARE_SLEEP, snapshot.state.mode)
+        assertEquals(8L * 3600_000L, snapshot.plannedPhaseMs)
+        clock.advanceBy(8L * 3600_000L)
+        val result = (orchestrator.tick() as OrchestratorOutcome.Finished).result
+        assertEquals(200, result.expEarned)
+        assertTrue(result.completed)
+    }
+
+    @Test
+    fun jadwalTidurMemotongFocusExpParsialTanpaBonusBlok() = runBlocking {
+        orchestrator.startBlock(preset("Harian"))
+        clock.advanceBy(20 * 60_000L)
+        val outcome = orchestrator.enterPrepareSleep(
+            durationSec = 7L * 3600L,
+            nightDate = "2026-12-18",
+        )
+        val snapshot = (outcome as OrchestratorOutcome.Running).snapshot
+        assertEquals(ShuuchuuMode.PREPARE_SLEEP, snapshot.state.mode)
+        // Fokus 20 menit = 200 EXP parsial, tanpa bonus blok utuh +100.
+        assertEquals(200L, orchestrator.currentPreferences().allTimeExp)
+        val logs = orchestrator.sessionLogsByDate("2026-12-18")
+        assertEquals(1, logs.size)
+        assertEquals("FOCUS", logs[0].mode)
+        assertEquals(1200L, logs[0].actual_sec)
+    }
+
+    @Test
+    fun jadwalTidurDariRewardLangsungKunci() = runBlocking {
+        orchestrator.startBlock(preset("Anti-Mager"))
+        // FOCUS 10 -> REST 3 -> REWARD
+        clock.advanceBy(10 * 60_000L)
+        orchestrator.finishEarly()
+        clock.advanceBy(3 * 60_000L)
+        val reward = orchestrator.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.REWARD, reward.snapshot.state.mode)
+        clock.advanceBy(2 * 60_000L)
+        val outcome = orchestrator.enterPrepareSleep(
+            durationSec = 6L * 3600L,
+            nightDate = "2026-12-18",
+        )
+        assertEquals(
+            ShuuchuuMode.PREPARE_SLEEP,
+            (outcome as OrchestratorOutcome.Running).snapshot.state.mode,
+        )
+        // 100 fokus + 50 rest bersih, tanpa bonus blok utuh.
+        assertEquals(150L, orchestrator.currentPreferences().allTimeExp)
+    }
+
+    @Test
+    fun flipGraceHangusMenghapusBonusJedaBersih() = runBlocking {
+        orchestrator.startBlock(preset("Anti-Mager"))
+        clock.advanceBy(10 * 60_000L)
+        orchestrator.finishEarly()
+        // Di OFFLINE_REST: flip grace lewat -> fase tidak bersih.
+        orchestrator.markCurrentPhaseUnclean()
+        val (result, _) = runBlockToCompletion(orchestrator.tick())
+        // 280 - 50 bonus rest - 100 bonus blok utuh = 130.
+        assertEquals(130, result.expEarned)
+    }
 }

@@ -38,6 +38,14 @@ import com.shuuchuu.app.ui.onboarding.OnboardingScreen
 import com.shuuchuu.app.ui.standby.RankTab
 import com.shuuchuu.app.ui.standby.RulesTab
 import com.shuuchuu.app.ui.standby.StatsTab
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.shuuchuu.app.core.permission.PermissionIntents
+import com.shuuchuu.app.domain.oslogic.GateDecision
+import com.shuuchuu.app.ui.permissions.PermissionDisclosureDialog
 
 /**
  * Root UI M2 dengan navigasi state-based (tanpa library navigasi):
@@ -67,6 +75,8 @@ fun ShuuchuuApp(viewModel: ShuuchuuViewModel) {
                 OnboardingScreen(
                     initialTheme = state.preferences.themeMode,
                     initialTargetMin = state.preferences.dailyFocusTargetMin,
+                    permissionStatus = state.permissionStatus,
+                    onRequestPermission = viewModel::requestPermission,
                     onFinish = viewModel::completeOnboarding,
                 )
 
@@ -129,6 +139,59 @@ fun ShuuchuuApp(viewModel: ShuuchuuViewModel) {
 
     if (state.showPreCommitment) {
         PreCommitmentDialog(state = state, viewModel = viewModel)
+    }
+
+    // Prominent disclosure wajib sebelum layar OS / dialog runtime.
+    state.pendingDisclosure?.let { kind ->
+        val context = LocalContext.current
+        val runtimeLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { viewModel.refreshPermissions() }
+        PermissionDisclosureDialog(
+            kind = kind,
+            onConfirm = {
+                viewModel.dismissDisclosure()
+                val runtime = PermissionIntents.runtimePermission(kind)
+                val settings = PermissionIntents.settingsIntent(context, kind)
+                runCatching {
+                    when {
+                        runtime != null -> runtimeLauncher.launch(runtime)
+                        settings != null -> context.startActivity(settings)
+                        else -> viewModel.refreshPermissions()
+                    }
+                }.onFailure { error ->
+                    Log.e("ShuuchuuApp", "Membuka pengaturan izin gagal", error)
+                }
+            },
+            onDismiss = viewModel::dismissDisclosure,
+        )
+    }
+
+    // Prompt intersep Prepare Sleep saat FOCUS aktif (BR-04).
+    if (state.sleepPromptDeadlineEpochMs != null &&
+        state.active?.state?.mode == ShuuchuuMode.FOCUS
+    ) {
+        AlertDialog(
+            onDismissRequest = { /* wajib memilih; timeout 1 menit */ },
+            title = { Text("Jam tidur sudah dekat") },
+            text = {
+                Text(
+                    "Sesi fokus dapat segera diakhiri atau ditunda " +
+                        "sejenak satu kali malam ini. Tanpa pilihan, " +
+                        "kunci tidur mulai dalam 1 menit.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = viewModel::sleepNowFromPrompt) {
+                    Text("Tutup sesi & masuk jam tidur")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::snoozeFromPrompt) {
+                    Text("Snooze 10 menit (1× malam ini)")
+                }
+            },
+        )
     }
 
     state.blockResult?.let { result ->
@@ -217,6 +280,9 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                     onStartPrepareSleep = viewModel::startPrepareSleep,
                     onDismissBasicModeBanner =
                         viewModel::dismissBasicModeBanner,
+                    onOpenPermissions = {
+                        viewModel.selectTab(StandbyTab.ATURAN)
+                    },
                 )
                 StandbyTab.STATISTIK -> StatsTab(state)
                 StandbyTab.RANK -> RankTab(state)
@@ -226,6 +292,9 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                     onFocusModeGate = viewModel::setFocusModeGate,
                     onFlipPhone = viewModel::setFlipPhone,
                     onDnd = viewModel::setDnd,
+                    onRequestPermission = viewModel::requestPermission,
+                    onSleepScheduleEnabled = viewModel::setSleepScheduleEnabled,
+                    onUpdateSleepSchedule = viewModel::updateSleepSchedule,
                 )
             }
         }
@@ -279,17 +348,35 @@ private fun PreCommitmentDialog(
                     checked = prefs.dndEnabled,
                     onCheckedChange = viewModel::setDnd,
                 )
-                Text(
-                    text = "Penegakan OS untuk tiga toggle di atas aktif di " +
-                        "M3; di M2 pilihanmu tersimpan dan penguncian " +
-                        "berjalan in-app.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (state.gateDecision == GateDecision.REQUIRE_GATE_SHEET) {
+                    Text(
+                        text = "Focus Mode OS belum aktif. Anda dapat " +
+                            "mengaktifkannya terlebih dahulu atau langsung " +
+                            "menggunakan penguncian internal Shuuchuu.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Button(
+                        onClick = viewModel::bypassFocusGateAndStart,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Jalankan dengan mode pengunci Shuuchuu")
+                    }
+                    Text(
+                        text = "Untuk mengaktifkan Focus Mode OS, buka " +
+                            "Digital Wellbeing / Focus Mode di pengaturan " +
+                            "perangkat, lalu kembali ke sini.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         confirmButton = {
-            Button(onClick = viewModel::confirmStart) {
+            Button(
+                onClick = viewModel::confirmStart,
+                enabled = state.gateDecision == GateDecision.ALLOW,
+            ) {
                 Text("Mulai Sekarang")
             }
         },

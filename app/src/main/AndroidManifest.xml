@@ -1,30 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Manifest awal M0/M1. Keputusan yang disengaja:
-  - TIDAK ada INTERNET / ACCESS_NETWORK_STATE: Shuuchuu offline-first, nol
-    panggilan jaringan di v1.0.
-  - TIDAK ada QUERY_ALL_PACKAGES, accessibility service, atau device admin:
-    terlarang di v1.0.
-  - Izin special access (usage stats, overlay, notification listener, dst.)
-    BELUM dideklarasikan karena service-nya belum ada; deklarasi masuk di
-    milestone M3 bersama komponennya, supaya manifest tidak menjanjikan
-    kemampuan yang belum terimplementasi.
-  - Satu-satunya izin saat ini: VIBRATE untuk pola getar perpindahan fase.
+  Manifest M3 (integrasi OS). Keputusan yang disengaja:
+  - TIDAK ada INTERNET / ACCESS_NETWORK_STATE: Shuuchuu offline-first,
+    nol panggilan jaringan di v1.0.
+  - TIDAK ada QUERY_ALL_PACKAGES, accessibility service, atau device
+    admin: terlarang di v1.0. Daftar aplikasi dibaca lewat <queries>.
+  - TIDAK ada REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: risiko penolakan
+    Play tidak sebanding; panduan baterai OEM dibuka lewat layar
+    pengaturan sistem tanpa izin itu.
+  - Setiap izin di bawah dipakai komponen M3 yang nyata dan diaktifkan
+    user bertahap setelah dialog prominent disclosure (BR-12).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Pola getar perpindahan fase + peringatan flip. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Deteksi aplikasi foreground (UsageEvents) untuk overlay. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Layar kunci OLED lintas aplikasi + intersep FOCUS. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Foreground service specialUse penjaga sesi aktif. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Notifikasi sesi/pengingat tidur (runtime, API 33+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Alarm Prepare Sleep tepat waktu; fallback inexact bila ditolak. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!-- Pemulihan sesi + jadwal ulang alarm setelah reboot (BR-10). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- DND opsional: simpan & pulihkan filter gangguan (BR-05). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+    <!-- Opsional: overlay menyingkir saat panggilan aktif (BR-18). -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
     <!--
-      Daftar aplikasi launcher dibaca lewat <queries> (pengganti
-      QUERY_ALL_PACKAGES) untuk APP LIST dan screen time di milestone M3/M4.
+      Daftar aplikasi launcher, dialer, dan alarm dibaca lewat
+      <queries> (pengganti QUERY_ALL_PACKAGES).
     -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM" />
+        </intent>
+        <package android:name="com.android.systemui" />
     </queries>
 
     <application
@@ -48,9 +87,71 @@
         </activity>
 
         <!--
+          Monitor sesi aktif: foreground service specialUse. Subtype
+          menjelaskan mekanisme pemblokiran distraksi berbasis timer
+          untuk review Play Console.
+        -->
+        <service
+            android:name=".platform.service.ShuuchuuMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started focus timer that keeps a phase countdown, shows a calm full-screen lock overlay during offline rest, and blocks distracting apps the user selected, only while a focus session the user started is running." />
+        </service>
+
+        <!--
+          Penahan notifikasi zero content inspection (BR-28): hanya
+          counter integer yang disimpan, isi tidak pernah dibaca.
+        -->
+        <service
+            android:name=".platform.service.ShuuchuuNotificationListener"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".platform.receiver.BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".platform.receiver.TimeZoneChangeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".platform.receiver.PrepareSleepReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".platform.receiver.PhaseAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".platform.receiver.ExactAlarmPermissionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
           WorkManager diinisialisasi manual lewat Configuration.Provider di
           ShuuchuuApplication (HiltWorkerFactory), jadi initializer bawaan
-          androidx.startup dimatikan.
+          androidx.startup dimatikan. Worker rollup harian adalah M4.
         -->
         <provider
             android:name="androidx.startup.InitializationProvider"

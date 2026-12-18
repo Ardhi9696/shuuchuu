@@ -39,4 +39,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // Status izin bisa berubah di Settings OS; sesi bisa berpindah
+        // fase di latar belakang oleh monitor service.
+        viewModel.onResume()
+    }
 }

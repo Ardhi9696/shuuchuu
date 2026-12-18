@@ -223,6 +223,115 @@ class SessionOrchestrator(
     }
 
     /**
+     * Mulai PREPARE_SLEEP terjadwal (M3, BR-04): durasi kunci dari
+     * jadwal (mulai kunci sampai jam bangun, bisa berjam-jam, dibatasi
+     * hard-timeout 10 jam BR-09), bukan batas manual 30–90 menit.
+     * [nightDate] adalah sleep_night_date (BR-26).
+     */
+    suspend fun startScheduledPrepareSleep(
+        durationSec: Long,
+        nightDate: String,
+    ): OrchestratorOutcome = mutex.withLock {
+        val prefs = currentPreferences()
+        check(prefs.activeMode == ShuuchuuMode.STANDBY) {
+            "Sesi ${prefs.activeMode} masih aktif; Prepare Sleep terjadwal " +
+                "masuk lewat enterPrepareSleep"
+        }
+        ShuuchuuStateMachine.requireTransition(
+            ShuuchuuMode.STANDBY, ShuuchuuMode.PREPARE_SLEEP,
+            TransitionTrigger.PREPARE_SLEEP_DUE,
+        )
+        saveSleepPhaseLocked(durationSec, nightDate)
+        runningOutcome(phaseChanged = true)
+    }
+
+    /**
+     * Jadwal tidur tiba (BR-04): dari STANDBY langsung kunci; dari
+     * REWARD langsung pindah; dari FOCUS dipanggil setelah prompt
+     * 1 menit / snooze habis. Blok berjalan diselesaikan parsial:
+     * EXP fase yang sudah dijalani tetap dihitung, bonus blok utuh
+     * tidak berlaku karena blok tidak tuntas.
+     */
+    suspend fun enterPrepareSleep(
+        durationSec: Long,
+        nightDate: String,
+    ): OrchestratorOutcome = mutex.withLock {
+        val prefs = currentPreferences()
+        when (prefs.activeMode) {
+            ShuuchuuMode.STANDBY -> {
+                ShuuchuuStateMachine.requireTransition(
+                    ShuuchuuMode.STANDBY, ShuuchuuMode.PREPARE_SLEEP,
+                    TransitionTrigger.PREPARE_SLEEP_DUE,
+                )
+                saveSleepPhaseLocked(durationSec, nightDate)
+                runningOutcome(phaseChanged = true)
+            }
+            ShuuchuuMode.FOCUS, ShuuchuuMode.REWARD -> {
+                ShuuchuuStateMachine.requireTransition(
+                    prefs.activeMode, ShuuchuuMode.PREPARE_SLEEP,
+                    TransitionTrigger.PREPARE_SLEEP_DUE,
+                )
+                // Tutup fase + selesaikan blok parsial, lalu kunci tidur.
+                finishCurrentPhaseLocked(
+                    TransitionTrigger.PREPARE_SLEEP_DUE,
+                    settlePartialBlock = true,
+                )
+                saveSleepPhaseLocked(durationSec, nightDate)
+                runningOutcome(phaseChanged = true)
+            }
+            ShuuchuuMode.PREPARE_SLEEP -> runningOutcome()
+            ShuuchuuMode.OFFLINE_REST, ShuuchuuMode.COOLDOWN -> {
+                // Sedang jeda/transisi: jangan potong blok; pemanggil
+                // (alarm) akan mengevaluasi lagi setelah blok selesai.
+                runningOutcome()
+            }
+        }
+    }
+
+    private suspend fun saveSleepPhaseLocked(durationSec: Long, nightDate: String) {
+        val cappedSec = durationSec.coerceIn(60L, TimerEngine.SLEEP_HARD_TIMEOUT_MS / 1_000L)
+        preferencesStore.savePhase(
+            mode = ShuuchuuMode.PREPARE_SLEEP,
+            blockId = "sleep-" + UUID.randomUUID().toString(),
+            presetId = 0L,
+            cycleIndex = 1,
+            anchors = timerEngine.createAnchors(cappedSec),
+            sleepNightDate = nightDate,
+        )
+    }
+
+    /** Tandai fase berjalan tidak bersih (mis. flip grace lewat, BR-15). */
+    suspend fun markCurrentPhaseUnclean() {
+        preferencesStore.setCurrentPhaseClean(false)
+    }
+
+    /** Aturan aplikasi dari DB untuk keputusan overlay/notifikasi. */
+    fun appRules(): Map<String, com.shuuchuu.app.domain.oslogic.AppRuleFlags> =
+        queries.getAppRules().executeAsList().associate { row ->
+            row.package_name to com.shuuchuu.app.domain.oslogic.AppRuleFlags(
+                blockedInFocus = row.is_blocked_in_focus == 1L,
+                notifMuted = row.is_notif_muted == 1L,
+                alwaysAllowed = row.is_always_allowed == 1L,
+            )
+        }
+
+    /** Simpan satu aturan aplikasi (seeding whitelist sistem, M3). */
+    fun upsertAppRule(
+        packageName: String,
+        blockedInFocus: Boolean,
+        notifMuted: Boolean,
+        alwaysAllowed: Boolean,
+    ) {
+        queries.upsertAppRule(
+            packageName = packageName,
+            isBlockedInFocus = if (blockedInFocus) 1L else 0L,
+            isNotifMuted = if (notifMuted) 1L else 0L,
+            isAlwaysAllowed = if (alwaysAllowed) 1L else 0L,
+            updatedAtMs = clock.currentTimeMillis(),
+        )
+    }
+
+    /**
      * Pulihkan sesi setelah process death / reboot (BR-10 versi M2,
      * tanpa receiver): anchor monotonic yang tereset (reboot) dipasang
      * ulang dari sisa wall-clock; fase yang sudah lewat ditutup.
@@ -366,6 +475,7 @@ class SessionOrchestrator(
         cancelBlock: Boolean = false,
         emergency: Boolean = false,
         hardTimeout: Boolean = false,
+        settlePartialBlock: Boolean = false,
     ): OrchestratorOutcome {
         val prefs = currentPreferences()
         val mode = prefs.activeMode
@@ -450,7 +560,7 @@ class SessionOrchestrator(
         if (mode == ShuuchuuMode.PREPARE_SLEEP) {
             return finishSleepLocked(prefs, earnedExp, wasClean, emergency)
         }
-        if (cancelBlock || emergency || hardTimeout) {
+        if (cancelBlock || emergency || hardTimeout || settlePartialBlock) {
             return finishBlockLocked(
                 prefs = prefs,
                 presetName = preset?.name ?: "Sesi Fokus",
@@ -458,6 +568,9 @@ class SessionOrchestrator(
                 emergency = emergency,
                 cancelledEarly = cancelBlock,
                 todayStr = todayStr,
+                // Blok terpotong jadwal tidur: EXP fase tetap dihitung,
+                // bonus blok utuh tidak (blok tidak tuntas).
+                suppressWholeBlockBonus = settlePartialBlock,
             )
         }
         if (mode == ShuuchuuMode.COOLDOWN) {
@@ -531,6 +644,7 @@ class SessionOrchestrator(
         emergency: Boolean,
         cancelledEarly: Boolean,
         todayStr: String,
+        suppressWholeBlockBonus: Boolean = false,
     ): OrchestratorOutcome {
         val logs = queries.getSessionLogsByBlock(prefs.activeBlockId).executeAsList()
         val records = logs.map { log ->
@@ -553,7 +667,8 @@ class SessionOrchestrator(
             ExpRankCalculator.calcBlockCompletionExp(
                 blockLogs = records,
                 isEmergencyExit = emergency,
-                isRewardBypassed = logs.any { it.is_reward_bypassed == 1L },
+                isRewardBypassed = suppressWholeBlockBonus ||
+                    logs.any { it.is_reward_bypassed == 1L },
                 streakBonusPct = streakBonusPct,
             )
         }

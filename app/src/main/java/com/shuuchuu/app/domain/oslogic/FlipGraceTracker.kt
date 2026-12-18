@@ -1,0 +1,84 @@
+package com.shuuchuu.app.domain.oslogic
+
+/** Peristiwa dari pelacak grace period Flip Phone (BR-15). */
+enum class FlipEvent {
+    /** Tidak ada peristiwa baru. */
+    NONE,
+
+    /** Peringatan getar pada detik ke-2 dan ke-8 terangkat. */
+    WARN,
+
+    /** Grace 10 detik lewat: bonus jeda bersih hangus (was_clean=0). */
+    GRACE_EXPIRED,
+}
+
+/**
+ * State machine murni grace period Flip Phone (BR-15): HP terangkat
+ * dari posisi telungkup memicu toleransi 10 detik; peringatan pada
+ * detik ke-2 dan ke-8; lewat 10 detik fase ditandai tidak bersih
+ * (timer tetap berjalan). Membalik kembali sebelum batas membatalkan
+ * hitungan. Sekali hangus, tetap hangus sampai [reset] fase berikutnya.
+ */
+class FlipGraceTracker(
+    private val graceMs: Long = GRACE_MS,
+    private val warnAtMs: List<Long> = WARN_AT_MS,
+) {
+    private var liftedSinceMs: Long? = null
+    private var warningsFired = 0
+    var expired: Boolean = false
+        private set
+
+    /** True bila HP sedang terangkat dan grace sedang berjalan. */
+    val isLifted: Boolean get() = liftedSinceMs != null && !expired
+
+    fun reset() {
+        liftedSinceMs = null
+        warningsFired = 0
+        expired = false
+    }
+
+    /**
+     * Beri satu sampel orientasi. [faceDown] true berarti telungkup sah
+     * (ambang gravitasi dievaluasi pemanggil). Kembalikan peristiwa
+     * yang harus dieksekusi pemanggil (getar / tandai tidak bersih).
+     */
+    fun onSample(faceDown: Boolean, nowMs: Long): FlipEvent {
+        if (expired) return FlipEvent.NONE
+        if (faceDown) {
+            liftedSinceMs = null
+            warningsFired = 0
+            return FlipEvent.NONE
+        }
+        val since = liftedSinceMs ?: nowMs.also { liftedSinceMs = it }
+        val liftedForMs = nowMs - since
+        if (liftedForMs >= graceMs) {
+            expired = true
+            return FlipEvent.GRACE_EXPIRED
+        }
+        val dueWarnings = warnAtMs.count { liftedForMs >= it }
+        if (dueWarnings > warningsFired) {
+            warningsFired = dueWarnings
+            return FlipEvent.WARN
+        }
+        return FlipEvent.NONE
+    }
+
+    /** Sisa grace dalam ms; null bila tidak sedang terangkat. */
+    fun remainingGraceMs(nowMs: Long): Long? {
+        val since = liftedSinceMs ?: return null
+        if (expired) return 0L
+        return (graceMs - (nowMs - since)).coerceAtLeast(0L)
+    }
+
+    companion object {
+        const val GRACE_MS = 10_000L
+        val WARN_AT_MS = listOf(2_000L, 8_000L)
+
+        /**
+         * Ambang telungkup sah dari vektor gravitasi (Dok. 04 §4.4.4):
+         * Z < -8,0 m/s² serta |X| < 4,0 dan |Y| < 4,0.
+         */
+        fun isFaceDown(x: Float, y: Float, z: Float): Boolean =
+            z < -8.0f && kotlin.math.abs(x) < 4.0f && kotlin.math.abs(y) < 4.0f
+    }
+}

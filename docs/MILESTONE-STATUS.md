@@ -1,7 +1,7 @@
 # Status Milestone
 
 Catatan jujur apa yang sudah dan belum dikerjakan, beserta keputusan
-implementasi yang diambil di M0–M2.
+implementasi yang diambil di M0–M3.
 
 ## Selesai
 
@@ -70,14 +70,75 @@ implementasi yang diambil di M0–M2.
 - Tema mengikuti preferensi dan bisa diganti dari onboarding/Aturan.
   Manifest tetap hanya `VIBRATE`; tidak ada izin baru di M2.
 
+### M3 — Integrasi OS & strict blocker
+- `PermissionChecker` + dialog prominent disclosure (microcopy Dok. 05)
+  untuk 3 izin inti (usage access, overlay, akses notifikasi) dan
+  opsional (notifikasi runtime, alarm tepat waktu, DND, deteksi
+  panggilan). Onboarding slide izin dan tab Aturan benar-benar bisa
+  mengaktifkan; "lewati" tetap sah dan timer dasar tetap jalan
+  (BR-12). Banner degradasi di Beranda bila izin inti belum lengkap;
+  cabut izin tengah sesi menurunkan mode tanpa crash (BR-29).
+- `InstalledAppsProvider` via `<queries>` MAIN/LAUNCHER (+HOME, DIAL,
+  SET_ALARM, SystemUI) tanpa `QUERY_ALL_PACKAGES`; whitelist sistem
+  (dialer, alarm, SystemUI) di-seed ke `app_rules` sebagai
+  always-allowed. UI kelola daftar aplikasi lengkap adalah M4;
+  aturan blokir/mute per aplikasi dibaca dari `app_rules`.
+- `ShuuchuuMonitorService` foreground `specialUse` + property subtype,
+  notifikasi persisten fase/sisa waktu, receiver SCREEN_ON/OFF
+  (polling berhenti saat layar mati), START_STICKY, berhenti total
+  saat STANDBY. Alarm cadangan akhir fase sebagai mitigasi OEM.
+- `ForegroundAppDetector` polling UsageEvents 600 ms saat layar
+  menyala + `OverlayWindowManager` `TYPE_APPLICATION_OVERLAY` #000000
+  tanpa `FLAG_KEEP_SCREEN_ON`: app terlarang di FOCUS kena intersep,
+  OFFLINE_REST/COOLDOWN/PREPARE_SLEEP kena layar kunci OLED lintas
+  aplikasi (komponen M2 dipakai ulang, Emergency Exit berfungsi dari
+  overlay). Pengecualian mutlak dialer/darurat/alarm/SystemUI/paket
+  sendiri; panggilan aktif menyingkirkan overlay (BR-13/BR-18).
+- `ShuuchuuNotificationListener` zero content inspection (BR-28):
+  hanya paket, flag ongoing, kategori, dan key yang dibaca; yang
+  disimpan hanya counter integer. DND opsional menyimpan
+  `pre_lock_dnd_filter`, menyetel filter alarm-saja saat kunci, dan
+  memulihkannya persis saat keluar mode restriktif (BR-05).
+- Focus Mode Gate: deteksi `FLAG_SUSPENDED` (API 28+) + sheet bypass
+  manual di pre-commitment (BR-14). Flip Phone: sensor gravitasi
+  (fallback akselerometer low-pass), grace 10 detik, peringatan
+  getar detik 2/8, bonus jeda bersih hangus bila lewat (BR-15).
+- AlarmManager Prepare Sleep terjadwal: pengingat H-15, mulai kunci,
+  jam bangun, prompt intersep 1 menit saat FOCUS + snooze 1× 10
+  menit (BR-04), fallback inexact bila exact alarm ditolak (status
+  jujur di Aturan). Jadwal bisa diatur di Aturan (jam tidur/bangun
+  stepper ±30 menit, kunci 30/45/60/90 menit). Boot receiver
+  memulihkan sesi/overlay + jadwal ulang (BR-10); timezone receiver
+  menjadwalkan ulang mengikuti waktu lokal baru (BR-30).
+- Logic keputusan OS murni di `domain/oslogic` (overlay, notifikasi,
+  gate, DND, boot, flip grace, jadwal tidur) dengan unit test JVM;
+  test penjaga manifest melarang izin terlarang v1.0 dan mengaudit
+  listener bebas akses konten notifikasi.
+
 ## Keputusan yang dicatat
 
-- **Manifest awal minimal.** Hanya `VIBRATE` + `<queries>` launcher.
-  Izin special access (usage stats, overlay, notification listener,
-  foreground service, exact alarm, boot receiver, dst.) sengaja belum
-  dideklarasikan karena komponennya belum ada; deklarasi masuk di M3
-  bersama implementasinya. `INTERNET`, `QUERY_ALL_PACKAGES`,
-  accessibility, dan device admin tidak akan dideklarasikan di v1.0.
+- **Manifest bertahap.** M0–M2 hanya `VIBRATE` + `<queries>`; M3
+  mendeklarasikan izin yang benar-benar dipakai komponennya:
+  `PACKAGE_USAGE_STATS`, `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`,
+  `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`,
+  `ACCESS_NOTIFICATION_POLICY`, `READ_PHONE_STATE`, `VIBRATE`.
+  `INTERNET`, `ACCESS_NETWORK_STATE`, `QUERY_ALL_PACKAGES`,
+  accessibility, dan device admin tidak dideklarasikan di v1.0.
+- **Tanpa `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.** Risiko penolakan
+  Play tidak sebanding; tab Aturan membuka layar pengecualian baterai
+  sistem dan alarm cadangan fase menjaga transisi bila OEM membunuh
+  service. `WAKE_LOCK` juga tidak dideklarasikan sendiri (alarm
+  `RTC_WAKEUP` tidak membutuhkannya).
+- **Launcher bebas di FOCUS, tertutup di mode kunci.** Home screen
+  tidak diintersep saat FOCUS kecuali ada aturan blokir eksplisit;
+  di OFFLINE_REST/COOLDOWN/PREPARE_SLEEP overlay tetap di atas home
+  supaya kunci tidak bisa dilewati tombol Home.
+- **Blok terpotong jadwal tidur** diselesaikan parsial: EXP fase yang
+  sudah dijalani dihitung, bonus blok utuh tidak. OFFLINE_REST/
+  COOLDOWN tidak dipotong jadwal tidur; evaluasi diulang setelah
+  blok selesai.
+- **Rollup WorkManager harian adalah M4** (Dok. 08), bukan M3.
 - **`allowBackup = false`** untuk saat ini (data lokal sensitif
   perilaku); ditinjau ulang sebelum rilis M6.
 - **Wipe data** dipecah per tabel dalam satu transaksi repository,
@@ -106,22 +167,20 @@ implementasi yang diambil di M0–M2.
   menambah >1 karakter sekaligus ditolak; ini bukan pemblokiran
   clipboard level OS, toolbar paste keyboard masih bisa muncul tapi
   hasilnya tidak tertulis.
-- **Aplikasi mati melewati akhir fase:** fase ditutup saat aplikasi
-  dibuka lagi dan fase berikutnya beranchor dari saat itu. Penegakan
-  latar belakang (service/alarm) adalah M3.
+- **Aplikasi mati melewati akhir fase:** sejak M3 service + alarm
+  cadangan fase menjalankan transisi di latar belakang; bila proses
+  tetap mati melewati akhir fase, fase ditutup saat aplikasi/service
+  hidup lagi dan fase berikutnya beranchor dari saat itu.
 - **Ikon launcher sementara** (lingkaran hanko vermilion vektor); ikon
   final adalah pekerjaan M6.
 - **R8/minify release belum aktif**; hardening adalah pekerjaan M5.
 
-## Belum dikerjakan (bukan bagian M0–M2)
+## Belum dikerjakan (bukan bagian M0–M3)
 
-- **M3 berikutnya:** integrasi OS — foreground service specialUse,
-  overlay lintas aplikasi, usage access, notification listener
-  (counter saja), sensor flip phone, Focus Mode Gate, DND, alarm
-  Prepare Sleep terjadwal, boot/timezone receiver, prominent
-  disclosure izin.
-- M4 gamifikasi visual/statistik heatmap/app list/pengaturan lengkap,
-  M5 QA perangkat, M6 compliance Play Store.
+- **M4 berikutnya:** gamifikasi visual, statistik heatmap 365 hari,
+  daftar aplikasi 3 filter + auto-suggest, editor preset, rollup
+  WorkManager harian, hapus semua data.
+- M5 QA perangkat, M6 compliance Play Store.
 
 ## Belum terverifikasi
 
@@ -129,4 +188,9 @@ implementasi yang diambil di M0–M2.
   Anti-Mager dan Blok end-to-end, tahan 5 detik Emergency Exit,
   keyboard input kode, dan rotasi layar belum diuji di perangkat
   (verifikasi saat ini compile + unit test via CI).
+- Perilaku M3 di perangkat fisik: telepon masuk menyingkirkan
+  overlay, alarm sistem berbunyi, reboot di tengah kunci, cabut
+  izin tengah sesi, kalibrasi sensor flip per OEM, Focus Mode
+  `FLAG_SUSPENDED` per ROM, dan audit Logcat bebas isi notifikasi
+  (TC-PV-01) belum diuji di perangkat.
 - Perilaku getar, font fallback kanji, dan kontras di layar OLED nyata.

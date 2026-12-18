@@ -26,11 +26,19 @@ import com.shuuchuu.app.domain.model.ThemeMode
 import com.shuuchuu.app.ui.ShuuchuuUiState
 import com.shuuchuu.app.ui.components.ChoiceChips
 import com.shuuchuu.app.ui.components.ShuuchuuCard
+import android.util.Log
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import com.shuuchuu.app.core.permission.PermissionIntents
+import com.shuuchuu.app.domain.oslogic.PermissionKind
+import com.shuuchuu.app.ui.permissions.PermissionStatusRow
 
 /**
- * Tab Statistik/Rank/Aturan versi M2: ringkas dan jujur berbasis data
- * nyata yang sudah tercatat. Heatmap 365 hari, daftar aplikasi, dan
- * editor preset adalah M4 — ditandai jelas, bukan data karangan.
+ * Tab Statistik/Rank/Aturan: ringkas dan jujur berbasis data nyata.
+ * Heatmap 365 hari, daftar aplikasi lengkap, dan editor preset adalah
+ * M4 — ditandai jelas, bukan data karangan. Status izin dan jadwal
+ * Prepare Sleep nyata sejak M3.
  */
 
 @Composable
@@ -227,8 +235,12 @@ fun RulesTab(
     onFocusModeGate: (Boolean) -> Unit,
     onFlipPhone: (Boolean) -> Unit,
     onDnd: (Boolean) -> Unit,
+    onRequestPermission: (PermissionKind) -> Unit,
+    onSleepScheduleEnabled: (Boolean) -> Unit,
+    onUpdateSleepSchedule: (Int, Int, Int, Int, Int) -> Unit,
 ) {
     val prefs = state.preferences
+    val context = LocalContext.current
     TabScaffold(title = "Aturan & Pengaturan") {
         ShuuchuuCard {
             Text("Tema", style = MaterialTheme.typography.titleMedium)
@@ -243,14 +255,84 @@ fun RulesTab(
             )
         }
         ShuuchuuCard {
-            Text("Penguncian & sensor", style = MaterialTheme.typography.titleMedium)
+            Text("Status izin sistem", style = MaterialTheme.typography.titleMedium)
             Text(
-                text = "Toggle berikut tersimpan sekarang; penegakan " +
-                    "sistemnya (Focus Mode Gate, sensor flip, DND) aktif " +
-                    "di milestone M3. Di M2 penguncian berjalan in-app.",
+                text = if (state.permissionStatus.coreComplete) {
+                    "Penguncian lintas aplikasi aktif penuh."
+                } else {
+                    "Mode terbatas: timer dasar tetap berjalan, " +
+                        "penguncian lintas aplikasi menunggu izin inti " +
+                        "di bawah. Setiap izin dijelaskan dulu sebelum " +
+                        "layar pengaturan dibuka."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            PermissionKind.entries.forEach { kind ->
+                PermissionStatusRow(
+                    kind = kind,
+                    status = state.permissionStatus,
+                    onRequest = onRequestPermission,
+                )
+            }
+            if (!state.permissionStatus.isGranted(PermissionKind.EXACT_ALARM)) {
+                Text(
+                    text = "Tanpa alarm tepat waktu, jadwal Prepare " +
+                        "Sleep memakai alarm perkiraan dan bisa " +
+                        "bergeser beberapa menit.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Optimasi baterai",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = if (state.batteryOptimizationIgnored) {
+                            "Shuuchuu dikecualikan dari optimasi baterai."
+                        } else {
+                            "Sebagian OEM membunuh service latar " +
+                                "belakang; pengecualian baterai membantu " +
+                                "timer tetap hidup."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!state.batteryOptimizationIgnored) {
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    PermissionIntents
+                                        .batteryOptimizationSettingsIntent(),
+                                )
+                            }.onFailure { error ->
+                                Log.e(
+                                    "RulesTab",
+                                    "Membuka pengaturan baterai gagal",
+                                    error,
+                                )
+                            }
+                        },
+                        modifier = Modifier.semantics {
+                            contentDescription = "Buka pengaturan optimasi baterai"
+                        },
+                    ) {
+                        Text("Periksa")
+                    }
+                }
+            }
+        }
+        ShuuchuuCard {
+            Text("Penguncian & sensor", style = MaterialTheme.typography.titleMedium)
             ToggleRow(
                 label = "Gerbang Focus Mode OS",
                 checked = prefs.focusModeGateEnabled,
@@ -266,32 +348,67 @@ fun RulesTab(
                 checked = prefs.dndEnabled,
                 onCheckedChange = onDnd,
             )
-        }
-        ShuuchuuCard {
-            Text("Jadwal Prepare Sleep", style = MaterialTheme.typography.titleMedium)
             Text(
-                text = "Tidur %02d:%02d · Bangun %02d:%02d · Kunci %d menit " +
-                    "sebelum tidur.".format(
-                        prefs.sleepBedtimeHour, prefs.sleepBedtimeMinute,
-                        prefs.wakeHour, prefs.wakeMinute,
-                        prefs.sleepPreDurationMin,
-                    ),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "Di M2 Prepare Sleep dimulai manual dari Beranda; " +
-                    "penjadwalan otomatis AlarmManager hadir di M3.",
+                text = "DND butuh akses Jangan Ganggu di atas; filter " +
+                    "gangguanmu disimpan dan dipulihkan persis setelah " +
+                    "sesi. Flip Phone memberi toleransi 10 detik " +
+                    "sebelum bonus jeda bersih hangus.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         ShuuchuuCard {
-            Text("Status izin sistem", style = MaterialTheme.typography.titleMedium)
+            Text("Jadwal Prepare Sleep", style = MaterialTheme.typography.titleMedium)
+            ToggleRow(
+                label = "Aktifkan pengingat & kunci tidur",
+                checked = prefs.sleepScheduleEnabled,
+                onCheckedChange = onSleepScheduleEnabled,
+            )
+            TimeStepperRow(
+                label = "Jam tidur",
+                hour = prefs.sleepBedtimeHour,
+                minute = prefs.sleepBedtimeMinute,
+                onChange = { hour, minute ->
+                    onUpdateSleepSchedule(
+                        hour, minute, prefs.sleepPreDurationMin,
+                        prefs.wakeHour, prefs.wakeMinute,
+                    )
+                },
+            )
+            TimeStepperRow(
+                label = "Jam bangun",
+                hour = prefs.wakeHour,
+                minute = prefs.wakeMinute,
+                onChange = { hour, minute ->
+                    onUpdateSleepSchedule(
+                        prefs.sleepBedtimeHour, prefs.sleepBedtimeMinute,
+                        prefs.sleepPreDurationMin, hour, minute,
+                    )
+                },
+            )
             Text(
-                text = "Mode timer dasar: izin special access belum " +
-                    "diminta. Akses penggunaan, overlay, dan akses " +
-                    "notifikasi diaktifkan bertahap di M3 dengan dialog " +
-                    "penjelasan terlebih dahulu.",
+                text = "Kunci mulai sebelum jam tidur",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            ChoiceChips(
+                options = listOf(
+                    30 to "30 mnt",
+                    45 to "45 mnt",
+                    60 to "60 mnt",
+                    90 to "90 mnt",
+                ),
+                selected = prefs.sleepPreDurationMin,
+                onSelect = { minutes ->
+                    onUpdateSleepSchedule(
+                        prefs.sleepBedtimeHour, prefs.sleepBedtimeMinute,
+                        minutes, prefs.wakeHour, prefs.wakeMinute,
+                    )
+                },
+            )
+            Text(
+                text = "Pengingat H-15, kunci otomatis, snooze 1× 10 " +
+                    "menit bila sedang fokus. Prepare Sleep manual " +
+                    "juga bisa dimulai dari Beranda.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -300,8 +417,9 @@ fun RulesTab(
             Text("Data & privasi", style = MaterialTheme.typography.titleMedium)
             Text(
                 text = "100% penyimpanan lokal · tanpa server · tanpa " +
-                    "izin INTERNET. Daftar aplikasi, editor preset, dan " +
-                    "hapus semua data hadir di M4.",
+                    "izin INTERNET. Notifikasi hanya dihitung, isinya " +
+                    "tidak pernah dibaca. Daftar aplikasi lengkap, " +
+                    "editor preset, dan hapus semua data hadir di M4.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -309,7 +427,49 @@ fun RulesTab(
     }
 }
 
+/** Stepper jam ±30 menit untuk jadwal tidur. */
 @Composable
+private fun TimeStepperRow(
+    label: String,
+    hour: Int,
+    minute: Int,
+    onChange: (Int, Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "$label · %02d:%02d".format(hour, minute),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedButton(
+            onClick = {
+                val total = (hour * 60 + minute - 30 + 24 * 60) % (24 * 60)
+                onChange(total / 60, total % 60)
+            },
+            modifier = Modifier.semantics {
+                contentDescription = "Kurangi $label 30 menit"
+            },
+        ) {
+            Text("-30")
+        }
+        OutlinedButton(
+            onClick = {
+                val total = (hour * 60 + minute + 30) % (24 * 60)
+                onChange(total / 60, total % 60)
+            },
+            modifier = Modifier.semantics {
+                contentDescription = "Tambah $label 30 menit"
+            },
+        ) {
+            Text("+30")
+        }
+    }
+}
+
 private fun ToggleRow(
     label: String,
     checked: Boolean,

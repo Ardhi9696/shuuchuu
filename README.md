@@ -78,11 +78,15 @@ pull request, lalu mengunggah APK debug sebagai artifact.
   sesi aktif FOCUS/REWARD dengan overtime, layar kunci in-app OLED +
   Emergency Exit (tahan 5 detik + kode 36 karakter anti-paste),
   orkestrasi blok penuh tercatat ke database + EXP/streak/season.
-  Penguncian masih in-app; penegakan lintas aplikasi adalah M3.
-- [ ] **M3** — Integrasi OS: foreground service, overlay, usage access,
-  notification listener, sensor flip phone, alarm & reboot recovery.
-  *(berikutnya)*
+- [x] **M3** — Integrasi OS: foreground service `specialUse`, overlay
+  lintas aplikasi (intersep FOCUS + kunci OLED), usage access,
+  notification listener zero-content-inspection (counter saja),
+  sensor flip phone, Focus Mode Gate + bypass, DND simpan/pulihkan,
+  alarm Prepare Sleep terjadwal (H-15, prompt, snooze 1×), boot &
+  timezone receiver, prominent disclosure izin. Tetap tanpa
+  `INTERNET` dan `QUERY_ALL_PACKAGES`.
 - [ ] **M4** — Gamifikasi visual, statistik heatmap 365 hari, pengaturan.
+  *(berikutnya)*
 - [ ] **M5** — QA matriks penuh, uji OEM/OLED, hardening R8.
 - [ ] **M6** — Compliance Play Store, aset, closed test, rollout.
 

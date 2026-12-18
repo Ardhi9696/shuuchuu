@@ -1,0 +1,269 @@
+package com.shuuchuu.app.domain.oslogic
+
+import com.shuuchuu.app.domain.model.ShuuchuuMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Keputusan integrasi OS M3: overlay per mode × whitelist/blacklist
+ * (TC-PM), counter notifikasi (TC-PV-01), gate bypass (BR-14),
+ * DND restore (BR-05), dan pemulihan boot (BR-10).
+ */
+class OsDecisionsTest {
+
+    private val own = "com.shuuchuu.app"
+    private val whitelist = setOf("com.android.dialer", "com.android.deskclock", "com.android.systemui")
+    private val launchers = setOf("com.android.launcher3")
+    private val rules = mapOf(
+        "com.social.app" to AppRuleFlags(blockedInFocus = true, notifMuted = true),
+        "com.chat.app" to AppRuleFlags(notifMuted = true),
+        "com.bank.app" to AppRuleFlags(
+            blockedInFocus = true,
+            notifMuted = true,
+            alwaysAllowed = true,
+        ),
+    )
+
+    private fun overlay(
+        mode: ShuuchuuMode,
+        pkg: String?,
+        callActive: Boolean = false,
+    ) = OverlayPolicy.decide(
+        mode = mode,
+        foregroundPackage = pkg,
+        ownPackage = own,
+        absoluteWhitelist = whitelist,
+        launcherPackages = launchers,
+        rules = rules,
+        callActive = callActive,
+    )
+
+    @Test
+    fun `TC-PM standby dan reward tidak pernah overlay`() {
+        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.STANDBY, "com.social.app"))
+        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.REWARD, "com.social.app"))
+    }
+
+    @Test
+    fun `TC-PM focus mengintersep hanya app terlarang`() {
+        assertEquals(
+            OverlayDecision.SHOW_FOCUS_INTERCEPT,
+            overlay(ShuuchuuMode.FOCUS, "com.social.app"),
+        )
+        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, "com.chat.app"))
+        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, "com.android.launcher3"))
+        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, "com.bank.app"))
+    }
+
+    @Test
+    fun `TC-PM mode kunci menutup semua kecuali pengecualian mutlak`() {
+        for (mode in listOf(
+            ShuuchuuMode.OFFLINE_REST,
+            ShuuchuuMode.COOLDOWN,
+            ShuuchuuMode.PREPARE_SLEEP,
+        )) {
+            assertEquals(OverlayDecision.SHOW_LOCK, overlay(mode, "com.social.app"))
+            assertEquals(OverlayDecision.SHOW_LOCK, overlay(mode, "com.android.launcher3"))
+            assertEquals(OverlayDecision.HIDE, overlay(mode, "com.android.dialer"))
+            assertEquals(OverlayDecision.HIDE, overlay(mode, "com.android.deskclock"))
+            assertEquals(OverlayDecision.HIDE, overlay(mode, own))
+            assertEquals(OverlayDecision.HIDE, overlay(mode, "com.bank.app"))
+        }
+    }
+
+    @Test
+    fun `BR-13 BR-18 panggilan aktif selalu menyingkirkan overlay`() {
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(ShuuchuuMode.OFFLINE_REST, "com.social.app", callActive = true),
+        )
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(ShuuchuuMode.FOCUS, "com.social.app", callActive = true),
+        )
+    }
+
+    @Test
+    fun `degradasi tanpa usage access - kunci tetap tampil focus tidak`() {
+        assertEquals(OverlayDecision.SHOW_LOCK, overlay(ShuuchuuMode.OFFLINE_REST, null))
+        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, null))
+    }
+
+    private fun notif(
+        mode: ShuuchuuMode,
+        pkg: String,
+        ongoing: Boolean = false,
+        category: String? = null,
+    ) = NotificationPolicy.decide(
+        mode = mode,
+        packageName = pkg,
+        ownPackage = own,
+        absoluteWhitelist = whitelist,
+        isOngoing = ongoing,
+        category = category,
+        rules = rules,
+    )
+
+    @Test
+    fun `TC-PV standby reward dan pengecualian tidak ditahan`() {
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.STANDBY, "com.social.app"),
+        )
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.REWARD, "com.social.app"),
+        )
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.OFFLINE_REST, own),
+        )
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.OFFLINE_REST, "com.android.dialer"),
+        )
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.OFFLINE_REST, "com.bank.app"),
+        )
+    }
+
+    @Test
+    fun `TC-PV kategori panggilan alarm dan ongoing tidak ditahan`() {
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.OFFLINE_REST, "com.social.app", category = "call"),
+        )
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.PREPARE_SLEEP, "com.social.app", category = "alarm"),
+        )
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.OFFLINE_REST, "com.social.app", ongoing = true),
+        )
+    }
+
+    @Test
+    fun `TC-PV focus hanya muted mode kunci semua non pengecualian`() {
+        assertEquals(
+            NotificationDecision.CANCEL_AND_COUNT,
+            notif(ShuuchuuMode.FOCUS, "com.chat.app"),
+        )
+        assertEquals(
+            NotificationDecision.IGNORE,
+            notif(ShuuchuuMode.FOCUS, "com.other.app"),
+        )
+        assertEquals(
+            NotificationDecision.CANCEL_AND_COUNT,
+            notif(ShuuchuuMode.OFFLINE_REST, "com.other.app"),
+        )
+        assertEquals(
+            NotificationDecision.CANCEL_AND_COUNT,
+            notif(ShuuchuuMode.COOLDOWN, "com.other.app"),
+        )
+        assertEquals(
+            NotificationDecision.CANCEL_AND_COUNT,
+            notif(ShuuchuuMode.PREPARE_SLEEP, "com.other.app"),
+        )
+    }
+
+    @Test
+    fun `BR-14 gate bypass dan perangkat lama tidak buntu`() {
+        assertEquals(
+            GateDecision.ALLOW,
+            FocusGatePolicy.decide(false, 34, anyAppSuspended = false, bypassedManually = false),
+        )
+        assertEquals(
+            GateDecision.ALLOW,
+            FocusGatePolicy.decide(true, 34, anyAppSuspended = true, bypassedManually = false),
+        )
+        assertEquals(
+            GateDecision.REQUIRE_GATE_SHEET,
+            FocusGatePolicy.decide(true, 34, anyAppSuspended = false, bypassedManually = false),
+        )
+        assertEquals(
+            GateDecision.ALLOW,
+            FocusGatePolicy.decide(true, 34, anyAppSuspended = false, bypassedManually = true),
+        )
+        // API 26-27: FLAG_SUSPENDED tidak ada, sheet bypass wajib muncul.
+        assertEquals(
+            GateDecision.REQUIRE_GATE_SHEET,
+            FocusGatePolicy.decide(true, 27, anyAppSuspended = true, bypassedManually = false),
+        )
+        assertEquals(
+            GateDecision.ALLOW,
+            FocusGatePolicy.decide(true, 27, anyAppSuspended = false, bypassedManually = true),
+        )
+    }
+
+    @Test
+    fun `BR-05 DND disimpan sebelum kunci dan dipulihkan persis`() {
+        assertEquals(
+            DndAction.APPLY_LOCK_FILTER,
+            DndPolicy.decide(true, true, ShuuchuuMode.OFFLINE_REST, DndPolicy.NO_SAVED_FILTER),
+        )
+        // Sudah tersimpan: jangan timpa filter asli user.
+        assertEquals(
+            DndAction.NONE,
+            DndPolicy.decide(true, true, ShuuchuuMode.OFFLINE_REST, savedFilter = 1),
+        )
+        assertEquals(
+            DndAction.RESTORE_SAVED_FILTER,
+            DndPolicy.decide(true, true, ShuuchuuMode.REWARD, savedFilter = 1),
+        )
+        assertEquals(
+            DndAction.RESTORE_SAVED_FILTER,
+            DndPolicy.decide(false, true, ShuuchuuMode.STANDBY, savedFilter = 2),
+        )
+        // Tanpa akses kebijakan: tidak mengubah apa pun.
+        assertEquals(
+            DndAction.NONE,
+            DndPolicy.decide(true, false, ShuuchuuMode.OFFLINE_REST, DndPolicy.NO_SAVED_FILTER),
+        )
+        assertEquals(
+            DndAction.NONE,
+            DndPolicy.decide(true, true, ShuuchuuMode.FOCUS, DndPolicy.NO_SAVED_FILTER),
+        )
+    }
+
+    @Test
+    fun `BR-10 keputusan pemulihan boot`() {
+        assertEquals(
+            BootRecoveryDecision.NO_SESSION,
+            BootRecoveryPolicy.decide(ShuuchuuMode.STANDBY, 1_000L, 500L),
+        )
+        assertEquals(
+            BootRecoveryDecision.RESUME_SESSION,
+            BootRecoveryPolicy.decide(ShuuchuuMode.OFFLINE_REST, 1_000L, 500L),
+        )
+        assertEquals(
+            BootRecoveryDecision.CLOSE_EXPIRED_SESSION,
+            BootRecoveryPolicy.decide(ShuuchuuMode.OFFLINE_REST, 1_000L, 1_000L),
+        )
+        assertEquals(
+            BootRecoveryDecision.CLOSE_EXPIRED_SESSION,
+            BootRecoveryPolicy.decide(ShuuchuuMode.PREPARE_SLEEP, 1_000L, 9_999L),
+        )
+    }
+
+    @Test
+    fun `BR-12 status izin inti dan degradasi`() {
+        val empty = PermissionStatus()
+        assertFalse(empty.coreComplete)
+        assertEquals(3, empty.missingCore.size)
+
+        val core = PermissionStatus(
+            granted = mapOf(
+                PermissionKind.USAGE_ACCESS to true,
+                PermissionKind.OVERLAY to true,
+                PermissionKind.NOTIFICATION_ACCESS to true,
+            ),
+        )
+        assertTrue(core.coreComplete)
+        assertTrue(core.missingCore.isEmpty())
+        assertFalse(core.isGranted(PermissionKind.DND_ACCESS))
+    }
+}

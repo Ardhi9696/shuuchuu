@@ -85,6 +85,7 @@ fun StandbyHomeScreen(
     onStart: () -> Unit,
     onStartPrepareSleep: () -> Unit,
     onDismissBasicModeBanner: () -> Unit,
+    onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val prefs = state.preferences
@@ -141,18 +142,25 @@ fun StandbyHomeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-            } else if (!state.basicModeBannerDismissed) {
+            } else if (!state.permissionStatus.coreComplete &&
+                !state.basicModeBannerDismissed
+            ) {
                 ShuuchuuCard {
                     Text(
-                        text = "Mode timer dasar aktif. Penguncian lintas " +
-                            "aplikasi (overlay, usage access, notifikasi) " +
-                            "hadir di milestone berikutnya; timer, jeda " +
-                            "OLED, dan EXP sudah berjalan penuh.",
+                        text = "Salah satu izin sistem belum aktif. " +
+                            "Shuuchuu tetap menghitung waktu, namun " +
+                            "penguncian lintas aplikasi berjalan " +
+                            "terbatas.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = onDismissBasicModeBanner) {
-                        Text("Mengerti")
+                    Row {
+                        TextButton(onClick = onOpenPermissions) {
+                            Text("Periksa Izin")
+                        }
+                        TextButton(onClick = onDismissBasicModeBanner) {
+                            Text("Mengerti")
+                        }
                     }
                 }
             }

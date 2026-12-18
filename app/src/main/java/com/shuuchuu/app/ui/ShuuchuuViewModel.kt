@@ -14,6 +14,14 @@ import com.shuuchuu.app.domain.session.BlockResult
 import com.shuuchuu.app.domain.session.OrchestratorOutcome
 import com.shuuchuu.app.domain.session.SessionOrchestrator
 import com.shuuchuu.app.domain.session.SessionSnapshot
+import com.shuuchuu.app.core.permission.PermissionChecker
+import com.shuuchuu.app.domain.oslogic.GateDecision
+import com.shuuchuu.app.domain.oslogic.PermissionKind
+import com.shuuchuu.app.domain.oslogic.PermissionStatus
+import com.shuuchuu.app.platform.alarm.SleepCoordinator
+import com.shuuchuu.app.platform.alarm.SleepPromptBus
+import com.shuuchuu.app.platform.detector.FocusModeGateDetector
+import com.shuuchuu.app.platform.service.SessionServiceController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -21,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -42,6 +51,11 @@ data class ShuuchuuUiState(
     val banner: String? = null,
     val basicModeBannerDismissed: Boolean = false,
     val seasonArchiveCount: Int = 0,
+    val permissionStatus: PermissionStatus = PermissionStatus(),
+    val pendingDisclosure: PermissionKind? = null,
+    val gateDecision: GateDecision = GateDecision.ALLOW,
+    val sleepPromptDeadlineEpochMs: Long? = null,
+    val batteryOptimizationIgnored: Boolean = false,
 ) {
     val onboardingCompleted: Boolean get() = preferences.onboardingCompleted
     val selectedPreset: Preset?
@@ -52,10 +66,13 @@ data class ShuuchuuUiState(
 class ShuuchuuViewModel @Inject constructor(
     private val orchestrator: SessionOrchestrator,
     private val preferencesStore: SessionPreferencesDataStore,
-    @ApplicationContext context: Context,
+    private val permissionChecker: PermissionChecker,
+    private val focusModeGateDetector: FocusModeGateDetector,
+    private val sleepCoordinator: SleepCoordinator,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
-    private val haptics = ShuuchuuHaptics(context)
+    private val haptics = ShuuchuuHaptics(appContext)
     private val _uiState = MutableStateFlow(ShuuchuuUiState())
     val uiState: StateFlow<ShuuchuuUiState> = _uiState.asStateFlow()
 
@@ -70,7 +87,16 @@ class ShuuchuuViewModel @Inject constructor(
                 _uiState.update { it.copy(banner = "Sesi sebelumnya tidak bisa dipulihkan: ${error.message}") }
             }
             refreshHomeData()
+            refreshPermissions()
+            if (_uiState.value.active != null) {
+                SessionServiceController.start(appContext)
+            }
             _uiState.update { it.copy(loading = false) }
+        }
+        viewModelScope.launch {
+            SleepPromptBus.promptDeadlineEpochMs.collect { deadline ->
+                _uiState.update { it.copy(sleepPromptDeadlineEpochMs = deadline) }
+            }
         }
         viewModelScope.launch {
             preferencesStore.preferences.collect { prefs ->
@@ -119,9 +145,11 @@ class ShuuchuuViewModel @Inject constructor(
                 if (outcome.phaseChanged) {
                     haptics.playForMode(outcome.snapshot.state.mode)
                 }
+                SessionServiceController.start(appContext)
                 _uiState.update { it.copy(active = outcome.snapshot) }
             }
             is OrchestratorOutcome.Finished -> {
+                SessionServiceController.stop(appContext)
                 val result = outcome.result
                 _uiState.update {
                     it.copy(
@@ -210,7 +238,27 @@ class ShuuchuuViewModel @Inject constructor(
     }
 
     fun requestStart() {
-        _uiState.update { it.copy(showPreCommitment = true) }
+        val prefs = _uiState.value.preferences
+        val gate = runCatching {
+            focusModeGateDetector.decide(
+                gateEnabled = prefs.focusModeGateEnabled,
+                bypassedManually = prefs.focusGateBypassed,
+            )
+        }.onFailure { Log.e(TAG, "Cek Focus Mode Gate gagal", it) }
+            .getOrDefault(GateDecision.ALLOW)
+        _uiState.update {
+            it.copy(showPreCommitment = true, gateDecision = gate)
+        }
+    }
+
+    /** Bypass manual Focus Mode Gate (BR-14): pakai pengunci Shuuchuu. */
+    fun bypassFocusGateAndStart() {
+        viewModelScope.launch {
+            runCatching { preferencesStore.setFocusGateBypassed(true) }
+                .onFailure { Log.e(TAG, "Menyimpan bypass gate gagal", it) }
+            _uiState.update { it.copy(gateDecision = GateDecision.ALLOW) }
+            confirmStart()
+        }
     }
 
     fun dismissPreCommitment() {
@@ -218,6 +266,10 @@ class ShuuchuuViewModel @Inject constructor(
     }
 
     fun confirmStart() {
+        if (_uiState.value.gateDecision == GateDecision.REQUIRE_GATE_SHEET) {
+            // Gate tertutup: sheet bypass/aktifkan Focus Mode dulu.
+            return
+        }
         val preset = _uiState.value.selectedPreset ?: return
         _uiState.update { it.copy(showPreCommitment = false, banner = null) }
         launchAction { orchestrator.startBlock(preset) }
@@ -244,6 +296,119 @@ class ShuuchuuViewModel @Inject constructor(
 
     fun dismissBasicModeBanner() {
         _uiState.update { it.copy(basicModeBannerDismissed = true) }
+    }
+
+    // -- Izin OS (M3) ----------------------------------------------------
+
+    /** Segarkan status izin; dipanggil saat Activity resume. */
+    fun refreshPermissions() {
+        val status = runCatching { permissionChecker.status() }
+            .onFailure { Log.e(TAG, "Membaca status izin gagal", it) }
+            .getOrDefault(PermissionStatus())
+        val battery = runCatching {
+            permissionChecker.isIgnoringBatteryOptimizations()
+        }.getOrDefault(false)
+        _uiState.update {
+            it.copy(
+                permissionStatus = status,
+                batteryOptimizationIgnored = battery,
+            )
+        }
+    }
+
+    /** Minta izin: tampilkan prominent disclosure dulu (BR-12). */
+    fun requestPermission(kind: PermissionKind) {
+        _uiState.update { it.copy(pendingDisclosure = kind) }
+    }
+
+    fun dismissDisclosure() {
+        _uiState.update { it.copy(pendingDisclosure = null) }
+    }
+
+    // -- Jadwal Prepare Sleep (M3) ----------------------------------------
+
+    fun setSleepScheduleEnabled(enabled: Boolean) {
+        val prefs = _uiState.value.preferences
+        viewModelScope.launch {
+            runCatching {
+                preferencesStore.setSleepSchedule(
+                    bedtimeHour = prefs.sleepBedtimeHour,
+                    bedtimeMinute = prefs.sleepBedtimeMinute,
+                    preDurationMin = prefs.sleepPreDurationMin,
+                    wakeHour = prefs.wakeHour,
+                    wakeMinute = prefs.wakeMinute,
+                    enabled = enabled,
+                )
+                sleepCoordinator.evaluateScheduleNow()
+            }.onFailure { error ->
+                Log.e(TAG, "Mengubah jadwal tidur gagal", error)
+                _uiState.update {
+                    it.copy(banner = "Jadwal tidur gagal disimpan: ${error.message}")
+                }
+            }
+        }
+    }
+
+    fun updateSleepSchedule(
+        bedtimeHour: Int,
+        bedtimeMinute: Int,
+        preDurationMin: Int,
+        wakeHour: Int,
+        wakeMinute: Int,
+    ) {
+        val enabled = _uiState.value.preferences.sleepScheduleEnabled
+        viewModelScope.launch {
+            runCatching {
+                preferencesStore.setSleepSchedule(
+                    bedtimeHour = bedtimeHour,
+                    bedtimeMinute = bedtimeMinute,
+                    preDurationMin = preDurationMin,
+                    wakeHour = wakeHour,
+                    wakeMinute = wakeMinute,
+                    enabled = enabled,
+                )
+                sleepCoordinator.evaluateScheduleNow()
+            }.onFailure { error ->
+                Log.e(TAG, "Mengubah jadwal tidur gagal", error)
+                _uiState.update {
+                    it.copy(banner = "Jadwal tidur gagal disimpan: ${error.message}")
+                }
+            }
+        }
+    }
+
+    fun sleepNowFromPrompt() {
+        viewModelScope.launch {
+            runCatching { sleepCoordinator.onSleepNowChosen() }
+                .onFailure { Log.e(TAG, "Masuk tidur dari prompt gagal", it) }
+            runCatching { handleOutcome(orchestrator.tick()) }
+                .onFailure { Log.e(TAG, "Tick setelah prompt tidur gagal", it) }
+        }
+    }
+
+    fun snoozeFromPrompt() {
+        viewModelScope.launch {
+            runCatching { sleepCoordinator.onSnoozeChosen() }
+                .onFailure { Log.e(TAG, "Snooze dari prompt gagal", it) }
+        }
+    }
+
+    /** Activity kembali ke depan: segarkan izin + sinkronkan timer. */
+    fun onResume() {
+        refreshPermissions()
+        viewModelScope.launch {
+            runCatching {
+                val prefs = preferencesStore.preferences.first()
+                if (prefs.activeMode != ShuuchuuMode.STANDBY) {
+                    handleOutcome(orchestrator.recover())
+                    SessionServiceController.start(appContext)
+                } else if (_uiState.value.active != null) {
+                    // Sesi selesai di latar belakang oleh service.
+                    _uiState.update { it.copy(active = null) }
+                    refreshHomeData()
+                }
+            }.onFailure { Log.e(TAG, "Sinkronisasi saat resume gagal", it) }
+        }
     }
 
     /** Mode aktif saat ini untuk keputusan layar di Activity. */

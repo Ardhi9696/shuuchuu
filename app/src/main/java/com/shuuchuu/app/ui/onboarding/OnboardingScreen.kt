@@ -33,17 +33,22 @@ import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
 import com.shuuchuu.app.domain.model.ThemeMode
 import com.shuuchuu.app.ui.components.ChoiceChips
 import com.shuuchuu.app.ui.components.ShuuchuuCard
+import com.shuuchuu.app.domain.oslogic.PermissionKind
+import com.shuuchuu.app.domain.oslogic.PermissionStatus
+import com.shuuchuu.app.ui.permissions.PermissionStatusRow
 
 /**
- * Onboarding 4 slide (M2): pengenalan siklus, tema + target, cara kerja
- * jeda, dan penjelasan izin opsional. Izin OS TIDAK diminta di sini —
- * penegakan special access adalah M3; tombolnya jujur mengarah ke mode
- * timer dasar dulu.
+ * Onboarding 4 slide: pengenalan siklus, tema + target, cara kerja
+ * jeda, dan wizard izin bertahap (M3). Tiap izin dibuka lewat dialog
+ * prominent disclosure dulu; melewati semuanya tetap sah — timer
+ * dasar berjalan penuh tanpa izin (BR-12).
  */
 @Composable
 fun OnboardingScreen(
     initialTheme: ThemeMode,
     initialTargetMin: Int,
+    permissionStatus: PermissionStatus,
+    onRequestPermission: (PermissionKind) -> Unit,
     onFinish: (ThemeMode, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,7 +98,7 @@ fun OnboardingScreen(
                     onTarget = { target = it },
                 )
                 2 -> SlideJeda()
-                else -> SlideIzin()
+                else -> SlideIzin(permissionStatus, onRequestPermission)
             }
 
             Spacer(Modifier.height(ShuuchuuSpacing.md))
@@ -262,7 +267,10 @@ private fun SlideJeda() {
 }
 
 @Composable
-private fun SlideIzin() {
+private fun SlideIzin(
+    permissionStatus: PermissionStatus,
+    onRequestPermission: (PermissionKind) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.md)) {
         Text(
             text = "Izin sistem (opsional)",
@@ -271,56 +279,37 @@ private fun SlideIzin() {
         )
         Text(
             text = "Timer dasar berjalan penuh tanpa izin apa pun. Tiga " +
-                "izin berikut menguatkan penguncian dan akan diaktifkan " +
-                "bertahap dari tab Aturan pada milestone berikutnya — " +
-                "belum diminta sekarang.",
+                "izin berikut menguatkan penguncian lintas aplikasi; " +
+                "aktifkan yang kamu mau, lewati sisanya. Setiap izin " +
+                "dijelaskan dulu sebelum layar pengaturan dibuka.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        PermissionRow(
-            title = "Akses Penggunaan",
-            description = "Mendeteksi aplikasi yang sedang terbuka untuk " +
-                "menampilkan layar kunci dan menghitung screen time. " +
-                "Semua data diproses 100% di perangkat.",
-        )
-        PermissionRow(
-            title = "Tampil di Atas Aplikasi Lain",
-            description = "Layar hitam tenang menahan pembukaan aplikasi " +
-                "terlarang selama sesi. Telepon masuk dan alarm tetap " +
-                "selalu bisa diakses.",
-        )
-        PermissionRow(
-            title = "Akses Notifikasi (Hanya Menghitung)",
-            description = "Menahan notifikasi selama sesi dan menampilkan " +
-                "jumlahnya saat Reward. Isi pesan tidak pernah dibaca " +
-                "atau disimpan.",
-        )
-        Text(
-            text = "Shuuchuu tidak mendeklarasikan izin INTERNET: nol " +
-                "panggilan jaringan, nol akun, nol iklan.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun PermissionRow(title: String, description: String) {
-    ShuuchuuCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = "Nanti",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ShuuchuuCard {
+            PermissionStatusRow(
+                kind = PermissionKind.USAGE_ACCESS,
+                status = permissionStatus,
+                onRequest = onRequestPermission,
+            )
+            PermissionStatusRow(
+                kind = PermissionKind.OVERLAY,
+                status = permissionStatus,
+                onRequest = onRequestPermission,
+            )
+            PermissionStatusRow(
+                kind = PermissionKind.NOTIFICATION_ACCESS,
+                status = permissionStatus,
+                onRequest = onRequestPermission,
+            )
+            PermissionStatusRow(
+                kind = PermissionKind.POST_NOTIFICATIONS,
+                status = permissionStatus,
+                onRequest = onRequestPermission,
             )
         }
         Text(
-            text = description,
+            text = "Shuuchuu tidak mendeklarasikan izin INTERNET: nol " +
+                "panggilan jaringan, nol akun, nol iklan.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
