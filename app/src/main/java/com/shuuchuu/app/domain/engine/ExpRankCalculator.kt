@@ -31,6 +31,14 @@ object ExpRankCalculator {
     const val PREPARE_SLEEP_EXP = 200
     const val SEASON_LENGTH_DAYS = 90L
 
+    /** Fase yang wajib tercatat agar bonus blok utuh berlaku. */
+    private val REQUIRED_BLOCK_MODES = listOf(
+        ShuuchuuMode.FOCUS,
+        ShuuchuuMode.OFFLINE_REST,
+        ShuuchuuMode.REWARD,
+        ShuuchuuMode.COOLDOWN,
+    )
+
     /**
      * EXP fokus satu sesi terhadap kuota harian 360 menit (BR-20).
      * Sesi di bawah 10 menit memberi 0 EXP (BR-08).
@@ -66,6 +74,13 @@ object ExpRankCalculator {
      *
      * Bonus streak diterapkan pada total dasar; emergency exit memotong
      * 50% EXP blok berjalan saja, dan hasil akhir tidak pernah negatif.
+     *
+     * Bonus blok utuh hanya bila seluruh fase blok tercatat (FOCUS,
+     * OFFLINE_REST, REWARD, COOLDOWN) dan bersih. Emergency exit yang
+     * terjadi di COOLDOWN — blok sudah utuh sampai fase penutup — tetap
+     * menghitung bonus itu sebelum dipotong 50% (TC-EE-05: Harian
+     * emergency di COOLDOWN = 480 / 2 = 240 EXP); emergency sebelum
+     * COOLDOWN tidak mendapat bonus karena blok belum utuh.
      */
     fun calcBlockCompletionExp(
         blockLogs: List<PhaseRecord>,
@@ -87,7 +102,10 @@ object ExpRankCalculator {
             }
         }
 
-        if (allPhasesClean && !isEmergencyExit && !isRewardBypassed && blockLogs.isNotEmpty()) {
+        val blockComplete = REQUIRED_BLOCK_MODES.all { mode ->
+            blockLogs.any { it.mode == mode }
+        }
+        if (allPhasesClean && !isRewardBypassed && blockComplete) {
             baseExp += BLOCK_COMPLETION_BONUS_EXP
         }
 

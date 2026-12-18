@@ -133,6 +133,18 @@ class SessionPreferencesDataStore @Inject constructor(
         }
     }
 
+    /**
+     * Pasang ulang anchor monotonic saja (pemulihan pasca-reboot, BR-10):
+     * anchor wall-clock dipertahankan agar durasi terencana fase tetap
+     * terbaca dari selisih epoch, dan flag fase tidak direset.
+     */
+    suspend fun updatePhaseElapsedAnchors(startElapsedMs: Long, endElapsedMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PHASE_START_ELAPSED_MS] = startElapsedMs
+            prefs[Keys.PHASE_END_ELAPSED_MS] = endElapsedMs
+        }
+    }
+
     /** Kembalikan ke STANDBY dan bersihkan anchor sesi. */
     suspend fun clearActiveSession() {
         dataStore.edit { prefs ->

@@ -247,8 +247,9 @@ class GamificationTest {
             isRewardBypassed = false,
             streakBonusPct = 0,
         )
-        // Tanpa bonus blok utuh: (100 + 50 + 30) dipotong 50% = 90.
-        assertEquals(90, emergency)
+        // Log blok utuh sampai COOLDOWN: bonus blok ikut terhitung lalu
+        // dipotong 50% (TC-EE-05): (100 + 50 + 30 + 100) / 2 = 140.
+        assertEquals(140, emergency)
         assertTrue(emergency >= 0)
 
         val empty = ExpRankCalculator.calcBlockCompletionExp(

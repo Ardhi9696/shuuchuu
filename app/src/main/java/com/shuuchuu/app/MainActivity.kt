@@ -4,23 +4,38 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.shuuchuu.app.core.designsystem.ShuuchuuTheme
-import com.shuuchuu.app.ui.home.StandbyPlaceholderScreen
+import com.shuuchuu.app.domain.model.ThemeMode
+import com.shuuchuu.app.ui.ShuuchuuApp
+import com.shuuchuu.app.ui.ShuuchuuViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
- * Activity tunggal. Di M0/M1 isinya layar standby placeholder untuk
- * membuktikan tema + design system ter-compile dan tampil; navigasi,
- * onboarding, dan sesi aktif adalah milestone M2.
+ * Activity tunggal. Tema mengikuti preferensi user (Sumi gelap default,
+ * Washi terang, atau sistem); seluruh layar dirutekan state-based oleh
+ * [ShuuchuuApp] dari mode sesi aktif.
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    private val viewModel: ShuuchuuViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ShuuchuuTheme {
-                StandbyPlaceholderScreen()
+            val state by viewModel.uiState.collectAsState()
+            val darkTheme = when (state.preferences.themeMode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+            ShuuchuuTheme(darkTheme = darkTheme) {
+                ShuuchuuApp(viewModel)
             }
         }
     }

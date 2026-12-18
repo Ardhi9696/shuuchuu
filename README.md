@@ -73,10 +73,15 @@ pull request, lalu mengunggah APK debug sebagai artifact.
   penuh, state machine, timer engine anti-drift (dual anchor monotonic +
   wall-clock, overtime cap, hard-timeout failsafe, recovery reboot),
   kalkulator EXP/rank/streak/season, generator kode darurat, unit test.
-- [ ] **M2** — Vertical slice UI: navigasi, onboarding, sesi aktif,
-  layar kunci in-app + Emergency Exit. *(berikutnya)*
+- [x] **M2** — Vertical slice UI: navigasi 4 tab (hanya STANDBY),
+  onboarding 4 slide, StandbyHome interaktif, dialog pre-commitment,
+  sesi aktif FOCUS/REWARD dengan overtime, layar kunci in-app OLED +
+  Emergency Exit (tahan 5 detik + kode 36 karakter anti-paste),
+  orkestrasi blok penuh tercatat ke database + EXP/streak/season.
+  Penguncian masih in-app; penegakan lintas aplikasi adalah M3.
 - [ ] **M3** — Integrasi OS: foreground service, overlay, usage access,
   notification listener, sensor flip phone, alarm & reboot recovery.
+  *(berikutnya)*
 - [ ] **M4** — Gamifikasi visual, statistik heatmap 365 hari, pengaturan.
 - [ ] **M5** — QA matriks penuh, uji OEM/OLED, hardening R8.
 - [ ] **M6** — Compliance Play Store, aset, closed test, rollout.

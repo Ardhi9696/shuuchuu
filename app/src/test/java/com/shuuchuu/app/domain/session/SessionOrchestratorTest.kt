@@ -1,0 +1,344 @@
+package com.shuuchuu.app.domain.session
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.shuuchuu.app.data.db.ShuuchuuDatabase
+import com.shuuchuu.app.data.prefs.SessionPreferencesDataStore
+import com.shuuchuu.app.domain.engine.FakeClockProvider
+import com.shuuchuu.app.domain.model.Preset
+import com.shuuchuu.app.domain.model.ShuuchuuMode
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * Test orkestrasi sesi M2 lewat jalur nyata: SQLDelight in-memory +
+ * DataStore file sementara + jam palsu. Memvalidasi EXP blok penuh,
+ * urutan fase, batal <10 menit, emergency exit, overtime cap,
+ * pemulihan anchor, season rollover, dan Prepare Sleep.
+ */
+class SessionOrchestratorTest {
+
+    private lateinit var driver: JdbcSqliteDriver
+    private lateinit var database: ShuuchuuDatabase
+    private lateinit var dataStoreScope: CoroutineScope
+    private lateinit var preferencesStore: SessionPreferencesDataStore
+    private lateinit var clock: FakeClockProvider
+    private lateinit var orchestrator: SessionOrchestrator
+
+    private val queries get() = database.shuuchuuDatabaseQueries
+
+    @Before
+    fun setUp() {
+        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        ShuuchuuDatabase.Schema.create(driver)
+        database = ShuuchuuDatabase(driver)
+        dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val file = File(
+            System.getProperty("java.io.tmpdir"),
+            "shuuchuu-test-" + UUID.randomUUID() + ".preferences_pb",
+        )
+        preferencesStore = SessionPreferencesDataStore(
+            PreferenceDataStoreFactory.create(
+                scope = dataStoreScope,
+                produceFile = { file },
+            ),
+        )
+        clock = FakeClockProvider(
+            elapsedMs = 1_000_000L,
+            epochMs = Instant.parse("2026-12-18T08:00:00Z").toEpochMilli(),
+        )
+        orchestrator = SessionOrchestrator(
+            database = database,
+            preferencesStore = preferencesStore,
+            clock = clock,
+            zoneId = ZoneId.of("UTC"),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        dataStoreScope.cancel()
+        driver.close()
+    }
+
+    private fun preset(name: String): Preset =
+        orchestrator.loadPresets().first { it.name == name }
+
+    /**
+     * Jalankan blok sampai selesai dengan memajukan jam palsu per fase.
+     * FOCUS yang menyentuh 00:00 menunggu keputusan; helper memilih
+     * masuk jeda (tanpa overtime).
+     */
+    private suspend fun runBlockToCompletion(
+        start: OrchestratorOutcome,
+    ): Pair<BlockResult, List<ShuuchuuMode>> {
+        var outcome = start
+        val visited = mutableListOf<ShuuchuuMode>()
+        repeat(30) {
+            when (val current = outcome) {
+                is OrchestratorOutcome.Finished -> return current.result to visited
+                is OrchestratorOutcome.Running -> {
+                    val snapshot = current.snapshot
+                    if (visited.lastOrNull() != snapshot.state.mode) {
+                        visited += snapshot.state.mode
+                    }
+                    outcome = if (snapshot.awaitingFocusDecision) {
+                        orchestrator.finishEarly()
+                    } else {
+                        clock.advanceBy(snapshot.remainingMs)
+                        orchestrator.tick()
+                    }
+                }
+                OrchestratorOutcome.Idle ->
+                    throw AssertionError("Blok berhenti di Idle sebelum selesai")
+            }
+        }
+        throw AssertionError("Blok tidak selesai dalam 30 langkah: $visited")
+    }
+
+    @Test
+    fun blokPenuhTigaPresetExpPersisSpec() = runBlocking {
+        val expected = mapOf("Anti-Mager" to 280, "Harian" to 480, "Blok" to 830)
+        for ((name, exp) in expected) {
+            // Database & preferensi segar per preset agar streak 0.
+            setUp()
+            val (result, visited) = runBlockToCompletion(
+                orchestrator.startBlock(preset(name)),
+            )
+            assertEquals("EXP $name", exp, result.expEarned)
+            assertTrue(result.completed)
+            assertEquals(0, result.streakBonusPct)
+            val prefs = orchestrator.currentPreferences()
+            assertEquals(exp.toLong(), prefs.allTimeExp)
+            assertEquals(exp.toLong(), prefs.seasonExp)
+            assertEquals(ShuuchuuMode.STANDBY, prefs.activeMode)
+            assertEquals(1, prefs.currentStreak)
+            val summary = orchestrator.dailySummary("2026-12-18")
+            assertEquals(exp.toLong(), summary?.earned_exp)
+            assertEquals(1L, summary?.completed_blocks)
+            if (name == "Blok") {
+                assertEquals(
+                    listOf(
+                        ShuuchuuMode.FOCUS, ShuuchuuMode.OFFLINE_REST,
+                        ShuuchuuMode.FOCUS, ShuuchuuMode.OFFLINE_REST,
+                        ShuuchuuMode.REWARD, ShuuchuuMode.COOLDOWN,
+                    ),
+                    visited,
+                )
+                assertEquals(60, result.focusMinutes)
+            } else {
+                assertEquals(
+                    listOf(
+                        ShuuchuuMode.FOCUS, ShuuchuuMode.OFFLINE_REST,
+                        ShuuchuuMode.REWARD, ShuuchuuMode.COOLDOWN,
+                    ),
+                    visited,
+                )
+            }
+            tearDown()
+        }
+    }
+
+    @Test
+    fun batalFocusDiBawahSepuluhMenitNolExp() = runBlocking {
+        orchestrator.startBlock(preset("Harian"))
+        clock.advanceBy(9 * 60_000L)
+        val outcome = orchestrator.finishEarly()
+        val result = (outcome as OrchestratorOutcome.Finished).result
+        assertTrue(result.cancelledEarly)
+        assertEquals(0, result.expEarned)
+        assertEquals(0L, orchestrator.currentPreferences().allTimeExp)
+        assertEquals(
+            ShuuchuuMode.STANDBY,
+            orchestrator.currentPreferences().activeMode,
+        )
+        val logs = queries.getSessionLogsByDate("2026-12-18").executeAsList()
+        assertEquals(1, logs.size)
+        assertEquals(0L, logs[0].was_clean)
+        assertEquals(0L, logs[0].earned_exp)
+    }
+
+    @Test
+    fun emergencyDiCooldownHarianDuaRatusEmpatPuluh() = runBlocking {
+        // TC-EE-05: Harian (480) emergency saat COOLDOWN -> 240 EXP.
+        var outcome = orchestrator.startBlock(preset("Harian"))
+        // FOCUS 30 -> keputusan -> REST 5 -> REWARD 10 -> COOLDOWN.
+        clock.advanceBy(30 * 60_000L)
+        orchestrator.tick()
+        outcome = orchestrator.finishEarly()
+        clock.advanceBy(5 * 60_000L)
+        outcome = orchestrator.tick()
+        clock.advanceBy(10 * 60_000L)
+        outcome = orchestrator.tick()
+        val running = outcome as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.COOLDOWN, running.snapshot.state.mode)
+        clock.advanceBy(60_000L)
+        val finished = orchestrator.emergencyExit() as OrchestratorOutcome.Finished
+        assertEquals(240, finished.result.expEarned)
+        assertTrue(finished.result.emergencyExit)
+        val summary = orchestrator.dailySummary("2026-12-18")
+        assertEquals(1L, summary?.emergency_unlocks)
+        assertEquals(240L, summary?.earned_exp)
+        assertEquals(0L, summary?.completed_blocks)
+    }
+
+    @Test
+    fun emergencyDiRestAntiMagerTujuhPuluhLima() = runBlocking {
+        orchestrator.startBlock(preset("Anti-Mager"))
+        clock.advanceBy(10 * 60_000L)
+        orchestrator.tick()
+        orchestrator.finishEarly() // masuk OFFLINE_REST
+        clock.advanceBy(60_000L)
+        val finished = orchestrator.emergencyExit() as OrchestratorOutcome.Finished
+        // (100 fokus + 50 jeda) / 2, tanpa bonus blok karena belum utuh.
+        assertEquals(75, finished.result.expEarned)
+    }
+
+    @Test
+    fun overtimeCapTigaPuluhMenitPaksaIstirahat() = runBlocking {
+        orchestrator.startBlock(preset("Anti-Mager"))
+        clock.advanceBy(10 * 60_000L)
+        val awaiting = orchestrator.tick() as OrchestratorOutcome.Running
+        assertTrue(awaiting.snapshot.awaitingFocusDecision)
+        orchestrator.chooseOvertime()
+        clock.advanceBy(31 * 60_000L)
+        val after = orchestrator.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.OFFLINE_REST, after.snapshot.state.mode)
+        val focusLog = queries.getSessionLogsByDate("2026-12-18")
+            .executeAsList().first { it.mode == "FOCUS" }
+        assertEquals(1_800L, focusLog.overtime_sec)
+        assertEquals(2_400L, focusLog.actual_sec)
+        // 40 menit fokus x 10 EXP.
+        assertEquals(400L, focusLog.earned_exp)
+    }
+
+    @Test
+    fun pemulihanAnchorSetelahProcessDeathDanReboot() = runBlocking {
+        orchestrator.startBlock(preset("Harian"))
+        clock.advanceBy(10 * 60_000L)
+        // Orkestrator baru (process baru) membaca anchor yang sama.
+        val revived = SessionOrchestrator(
+            database, preferencesStore, clock, ZoneId.of("UTC"),
+        )
+        val recovered = revived.recover() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.FOCUS, recovered.snapshot.state.mode)
+        assertEquals(20 * 60_000L, recovered.snapshot.remainingMs)
+
+        // Reboot: monotonic tereset, wall-clock maju 5 menit lagi.
+        clock.elapsedMs = 5_000L
+        clock.epochMs += 5 * 60_000L
+        val afterReboot = revived.recover() as OrchestratorOutcome.Running
+        assertEquals(15 * 60_000L, afterReboot.snapshot.remainingMs)
+        clock.advanceBy(15 * 60_000L)
+        val awaiting = revived.tick() as OrchestratorOutcome.Running
+        assertTrue(awaiting.snapshot.awaitingFocusDecision)
+    }
+
+    @Test
+    fun bonusStreakTerkumpulDiterapkanPadaBlokBerikutnya() = runBlocking {
+        preferencesStore.updateGamification(
+            allTimeExp = 0L,
+            seasonExp = 0L,
+            currentStreak = 4,
+            bestStreak = 4,
+            lastActiveDate = "2026-12-17",
+        )
+        val (result, _) = runBlockToCompletion(
+            orchestrator.startBlock(preset("Anti-Mager")),
+        )
+        // Bonus terkumpul 4 hari = +20%: 280 x 1,2 = 336; streak naik ke 5.
+        assertEquals(20, result.streakBonusPct)
+        assertEquals(336, result.expEarned)
+        assertEquals(5, result.streakDays)
+    }
+
+    @Test
+    fun capExpFocusHarianTigaRatusEnamPuluhMenit() = runBlocking {
+        queries.upsertDailySummary(
+            localDate = "2026-12-18",
+            focusMin = 350L,
+            cleanRestCount = 0L,
+            totalRestCount = 0L,
+            completedBlocks = 0L,
+            sleepLockClean = 0L,
+            emergencyUnlocks = 0L,
+            blockedNotifTotal = 0L,
+            earnedExp = 0L,
+            streakBonusPct = 0L,
+            standbyScreenMs = 0L,
+        )
+        val (result, _) = runBlockToCompletion(
+            orchestrator.startBlock(preset("Harian")),
+        )
+        // Kuota tersisa 10 menit: 100 + 50 + 30 + 100 = 280.
+        assertEquals(280, result.expEarned)
+    }
+
+    @Test
+    fun prepareSleepBonusSekaliPerMalam() = runBlocking {
+        var outcome = orchestrator.startPrepareSleep(60)
+        clock.advanceBy(60 * 60_000L)
+        outcome = orchestrator.tick()
+        val first = (outcome as OrchestratorOutcome.Finished).result
+        assertEquals(200, first.expEarned)
+        assertTrue(first.prepareSleep)
+        assertEquals(
+            1L,
+            orchestrator.dailySummary("2026-12-18")?.sleep_lock_clean,
+        )
+
+        // Malam yang sama, sesi kedua tidak memberi bonus lagi.
+        orchestrator.startPrepareSleep(60)
+        clock.advanceBy(60 * 60_000L)
+        val second = (orchestrator.tick() as OrchestratorOutcome.Finished).result
+        assertEquals(0, second.expEarned)
+        assertEquals(200L, orchestrator.currentPreferences().allTimeExp)
+    }
+
+    @Test
+    fun emergencyPrepareSleepBonusHangus() = runBlocking {
+        orchestrator.startPrepareSleep(60)
+        clock.advanceBy(10 * 60_000L)
+        val result = (orchestrator.emergencyExit()
+            as OrchestratorOutcome.Finished).result
+        assertEquals(0, result.expEarned)
+        assertTrue(result.emergencyExit)
+        assertEquals(
+            1L,
+            orchestrator.dailySummary("2026-12-18")?.emergency_unlocks,
+        )
+    }
+
+    @Test
+    fun seasonRolloverSembilanPuluhHariMengarsip() = runBlocking {
+        preferencesStore.startNewSeason(1, "2026-09-01")
+        preferencesStore.updateGamification(
+            allTimeExp = 9_000L,
+            seasonExp = 7_500L,
+            currentStreak = 0,
+            bestStreak = 0,
+            lastActiveDate = "",
+        )
+        assertTrue(orchestrator.checkSeasonRollover())
+        val prefs = orchestrator.currentPreferences()
+        assertEquals(2, prefs.currentSeasonId)
+        assertEquals(0L, prefs.seasonExp)
+        assertEquals(9_000L, prefs.allTimeExp)
+        val archives = orchestrator.seasonArchives()
+        assertEquals(1, archives.size)
+        assertEquals(7_500L, archives[0].total_exp)
+        assertEquals("MASTER", archives[0].peak_rank)
+    }
+}
