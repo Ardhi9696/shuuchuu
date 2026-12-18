@@ -470,6 +470,7 @@ private fun TimeStepperRow(
     }
 }
 
+@Composable
 private fun ToggleRow(
     label: String,
     checked: Boolean,
