@@ -1,0 +1,139 @@
+name: Release (signed)
+
+# Build release bertanda tangan. HANYA manual (workflow_dispatch) dan
+# HANYA dari branch main, supaya secret keystore tidak pernah terekspos
+# ke jalur lain (push/PR/fork). CI biasa (android.yml) tetap unsigned.
+# Panduan: docs/RELEASING.md
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-signed
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Signed AAB + APK (R8)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHUUCHUU_KEYSTORE_BASE64: ${{ secrets.SHUUCHUU_KEYSTORE_BASE64 }}
+      SHUUCHUU_KEYSTORE_PASSWORD: ${{ secrets.SHUUCHUU_KEYSTORE_PASSWORD }}
+      SHUUCHUU_KEY_ALIAS: ${{ secrets.SHUUCHUU_KEY_ALIAS }}
+      SHUUCHUU_KEY_PASSWORD: ${{ secrets.SHUUCHUU_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      # Gagal cepat bila secret belum diisi. Hanya nama yang disebut,
+      # nilai tidak pernah dicetak.
+      - name: Validate signing secrets are present
+        run: |
+          set +x
+          missing=""
+          for name in SHUUCHUU_KEYSTORE_BASE64 SHUUCHUU_KEYSTORE_PASSWORD SHUUCHUU_KEY_ALIAS SHUUCHUU_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Secret GitHub Actions belum diisi:$missing"
+            echo "Isi di Settings > Secrets and variables > Actions. Panduan: docs/RELEASING.md"
+            exit 1
+          fi
+          echo "Keempat secret signing terdeteksi."
+
+      # Keystore hanya hidup di $RUNNER_TEMP selama job ini dan dihapus
+      # pada langkah cleanup always() di bawah.
+      - name: Decode keystore to runner temp
+        run: |
+          set +x
+          umask 077
+          printf '%s' "$SHUUCHUU_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/shuuchuu-release.jks"
+          chmod 600 "$RUNNER_TEMP/shuuchuu-release.jks"
+          # Verifikasi password + alias sejak awal (password lewat env,
+          # bukan command line). Output keytool tidak memuat secret.
+          keytool -list \
+            -keystore "$RUNNER_TEMP/shuuchuu-release.jks" \
+            -storepass:env SHUUCHUU_KEYSTORE_PASSWORD \
+            -alias "$SHUUCHUU_KEY_ALIAS" > /dev/null
+          echo "Keystore ter-decode dan alias terverifikasi."
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION_NAME=$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode[[:space:]]*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]//g')
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Versi: $VERSION_NAME ($VERSION_CODE)"
+
+      - name: Unit tests + signed release build
+        env:
+          SHUUCHUU_KEYSTORE_PATH: ${{ runner.temp }}/shuuchuu-release.jks
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest bundleRelease assembleRelease --stacktrace
+
+      - name: Verify merged release manifest (TC-PV-05)
+        run: |
+          MANIFEST=$(find app/build/intermediates -path '*release*' -name 'AndroidManifest.xml' | grep -E 'merged_manifest|packaged_manifests' | head -n 1)
+          echo "Merged manifest: $MANIFEST"
+          test -n "$MANIFEST"
+          python3 scripts/verify-release-manifest.py "$MANIFEST"
+
+      # Pastikan output benar-benar bertanda tangan, bukan unsigned yang
+      # lolos diam-diam (mis. env signing tidak terbaca Gradle).
+      - name: Verify signatures
+        run: |
+          set +x
+          APK=app/build/outputs/apk/release/app-release.apk
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          test -f "$APK"
+          test -f "$AAB"
+          APKSIGNER=$(find "${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner tidak ditemukan di Android SDK runner."
+            exit 1
+          fi
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          # AAB ditandatangani skema JAR; jarsigner memverifikasinya.
+          # (Sertifikat self-signed menghasilkan peringatan, bukan gagal.)
+          jarsigner -verify "$AAB" | tee /tmp/jarsigner-verify.txt
+          grep -qi "jar verified" /tmp/jarsigner-verify.txt
+          echo "APK dan AAB terverifikasi bertanda tangan."
+
+      - name: Stage versioned artifacts
+        run: |
+          mkdir -p release-artifacts
+          cp app/build/outputs/bundle/release/app-release.aab \
+            "release-artifacts/Shuuchuu-${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.aab"
+          cp app/build/outputs/apk/release/app-release.apk \
+            "release-artifacts/Shuuchuu-${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.apk"
+          cp app/build/outputs/mapping/release/mapping.txt \
+            "release-artifacts/mapping-${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.txt"
+          ls -la release-artifacts
+
+      - name: Upload signed release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: shuuchuu-release-${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}
+          path: release-artifacts/
+          if-no-files-found: error
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/shuuchuu-release.jks"
