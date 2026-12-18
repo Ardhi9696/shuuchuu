@@ -340,6 +340,33 @@ implementasi yang diambil di M0–M6.
   Shuuchuu. Label tidur Beranda jujur saat jadwal nonaktif. Linimasa
   "Batal" menjadi "Berhenti lebih awal" (anti-guilt).
 
+## Restruktur Aturan + akun lokal (2026-12-18, temuan perangkat)
+
+- Tab Aturan menjadi hub menu section (Akun, Preset Siklus, Aplikasi
+  & Notifikasi, Penguncian & Sensor, Jadwal Prepare Sleep, Status
+  Izin, Tema, Data & Privasi) dengan ringkasan status per baris;
+  tiap section sub-halaman sendiri, tombol kembali + back sistem ke
+  hub. Daftar aplikasi hanya dirender di section-nya; preset 1 tap
+  dari hub. Tombol Periksa Izin dari Beranda/Statistik mendarat
+  langsung di section Izin; avatar Beranda membuka section Akun.
+- Default tema onboarding ditegaskan Sumi (DARK) untuk pengguna baru:
+  akar laporan "default Sistem" adalah state UI yang masih membawa
+  tema lama setelah Hapus Semua Data; wipe kini mereset preferensi
+  state ke default penuh dan onboarding mengikuti nilai awal terbaru.
+  Preferensi tema tersimpan pengguna lama tidak diubah paksa.
+- Fitur akun lokal (persiapan sinkronisasi cloud nanti): section Akun
+  dengan foto profil via Photo Picker (tanpa izin storage; disalin,
+  di-downscale maks 512px, orientasi EXIF diterapkan, disimpan
+  internal), nama tampilan + email tervalidasi, avatar+nama di header
+  Beranda. Model `user_profile` (migrasi DB v1→v2): account_id UUID
+  stabil, created_at/updated_at, sync_status LOCAL_ONLY. UI jujur:
+  sinkronisasi cloud belum aktif, tidak ada data dikirim, tanpa
+  password/login palsu, tetap tanpa izin INTERNET. Hapus Semua Data
+  ikut menghapus profil + file foto. Rencana sync berikutnya:
+  hubungkan account_id ini ke identitas cloud saat backend dipilih,
+  lalu migrasi sync_status + antrian perubahan; privacy policy dan
+  Data Safety harus diperbarui sebelum fitur itu dirilis.
+
 ## Belum terverifikasi
 
 - Tampilan & interaksi di perangkat fisik / emulator: siklus penuh

@@ -88,6 +88,20 @@ CREATE TABLE season_archives (
     archived_at_ms INTEGER NOT NULL
 );
 
+-- Profil akun lokal (persiapan sinkronisasi cloud nanti). Satu baris
+-- saja (id selalu 1); account_id UUID stabil, sync_status LOCAL_ONLY
+-- sampai fitur cloud benar-benar ada. Foto hanya nama file internal.
+CREATE TABLE user_profile (
+    id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+    account_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    photo_file_name TEXT,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
+);
+
 -- Query operasional kritis
 
 getYearHeatmap:
@@ -272,3 +286,24 @@ getPresetByName:
 SELECT *
 FROM presets
 WHERE name = :name;
+
+-- Profil akun lokal
+
+getUserProfile:
+SELECT *
+FROM user_profile
+WHERE id = 1;
+
+upsertUserProfile:
+INSERT OR REPLACE INTO user_profile (
+    id, account_id, display_name, email, photo_file_name,
+    created_at_ms, updated_at_ms, sync_status
+)
+VALUES (
+    1, :accountId, :displayName, :email, :photoFileName,
+    :createdAtMs, :updatedAtMs, :syncStatus
+)
+;
+
+deleteUserProfile:
+DELETE FROM user_profile;

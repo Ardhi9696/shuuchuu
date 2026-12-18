@@ -165,6 +165,15 @@ class RollupAndWipeTest {
         )
         val harian = statsRepository.allPresets().first { it.name == "Harian" }
         statsRepository.savePreset(harian.copy(focusMin = 90))
+        queries.upsertUserProfile(
+            accountId = "uuid-wipe",
+            displayName = "Ardhi",
+            email = "ardhi@contoh.com",
+            photoFileName = "avatar.jpg",
+            createdAtMs = 1,
+            updatedAtMs = 1,
+            syncStatus = "LOCAL_ONLY",
+        )
         preferencesStore.setOnboardingCompleted(true)
         preferencesStore.setThemeMode(ThemeMode.LIGHT)
         preferencesStore.updateGamification(5_000, 1_000, 3, 5, "2026-12-18")
@@ -179,6 +188,8 @@ class RollupAndWipeTest {
         assertTrue(queries.getDailyAppUsageByDate("2026-12-18").executeAsList().isEmpty())
         assertTrue(queries.getAppRules().executeAsList().isEmpty())
         assertTrue(queries.getSeasonArchives().executeAsList().isEmpty())
+        // Profil akun lokal ikut terhapus saat Hapus Semua Data.
+        assertEquals(null, queries.getUserProfile().executeAsOneOrNull())
 
         val presets = statsRepository.allPresets()
         assertEquals(3, presets.size)

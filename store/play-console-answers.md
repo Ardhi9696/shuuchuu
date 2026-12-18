@@ -1,7 +1,7 @@
 # Jawaban Formulir Play Console — Shuuchuu v1.0
 
 Semua jawaban di bawah sesuai kode nyata v1.0: tanpa izin `INTERNET`,
-tanpa akun, tanpa iklan/IAP, tanpa SDK analitik/crash/ads, data hanya
+tanpa akun cloud (profil lokal opsional nama/email/foto hanya di perangkat, persiapan sync), tanpa iklan/IAP, tanpa SDK analitik/crash/ads, data hanya
 di penyimpanan internal perangkat, `allowBackup=false`, notification
 listener hanya menghitung jumlah. Bila kode berubah, perbarui file ini
 sebelum mengisi konsol.

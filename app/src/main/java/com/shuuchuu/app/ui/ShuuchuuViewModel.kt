@@ -22,6 +22,9 @@ import com.shuuchuu.app.domain.oslogic.PermissionStatus
 import com.shuuchuu.app.platform.alarm.SleepCoordinator
 import com.shuuchuu.app.platform.alarm.SleepPromptBus
 import com.shuuchuu.app.data.repository.DataWipeRepository
+import com.shuuchuu.app.data.repository.ProfileRepository
+import com.shuuchuu.app.domain.profile.UserProfile
+import java.io.File
 import com.shuuchuu.app.data.repository.SeasonArchiveEntry
 import com.shuuchuu.app.data.repository.SessionLogEntry
 import com.shuuchuu.app.data.repository.StatsRepository
@@ -59,6 +62,11 @@ data class ShuuchuuUiState(
     val presets: List<Preset> = emptyList(),
     val selectedPresetId: Long = 0L,
     val tab: StandbyTab = StandbyTab.BERANDA,
+    /** Section Aturan terbuka; null = hub menu section. */
+    val rulesSection: RulesSection? = null,
+    /** Profil akun lokal; null = belum dibuat. */
+    val profile: UserProfile? = null,
+    val profilePhotoFile: File? = null,
     val active: SessionSnapshot? = null,
     val todayFocusMin: Int = 0,
     val todayEarnedExp: Long = 0L,
@@ -104,6 +112,7 @@ class ShuuchuuViewModel @Inject constructor(
     private val sleepCoordinator: SleepCoordinator,
     private val statsRepository: StatsRepository,
     private val dataWipeRepository: DataWipeRepository,
+    private val profileRepository: ProfileRepository,
     private val installedAppsProvider: InstalledAppsProvider,
     private val usageRollupCoordinator: UsageRollupCoordinator,
     private val prepareSleepScheduler: PrepareSleepScheduler,
@@ -125,6 +134,7 @@ class ShuuchuuViewModel @Inject constructor(
                 _uiState.update { it.copy(banner = "Sesi sebelumnya tidak bisa dipulihkan: ${error.message}") }
             }
             refreshHomeData()
+            refreshProfile()
             refreshPermissions()
             if (_uiState.value.active != null) {
                 SessionServiceController.start(appContext)
@@ -276,6 +286,107 @@ class ShuuchuuViewModel @Inject constructor(
             StandbyTab.RANK -> refreshRank()
             StandbyTab.ATURAN -> refreshRules()
             StandbyTab.BERANDA -> Unit
+        }
+    }
+
+    /** Buka/tutup section Aturan; null kembali ke hub. */
+    fun setRulesSection(section: RulesSection?) {
+        _uiState.update { it.copy(rulesSection = section) }
+        if (section == RulesSection.APLIKASI) refreshRules()
+    }
+
+    /** Lompat ke tab Aturan section tertentu (dari Beranda/banner). */
+    fun openRulesSection(section: RulesSection) {
+        _uiState.update {
+            it.copy(tab = StandbyTab.ATURAN, rulesSection = section)
+        }
+        if (section == RulesSection.APLIKASI) refreshRules()
+    }
+
+    // -- Profil akun lokal ------------------------------------------------
+
+    fun refreshProfile() {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val profile = profileRepository.loadProfile()
+                    profile to profileRepository.profilePhotoFile(profile)
+                }
+            }.onSuccess { (profile, photoFile) ->
+                _uiState.update {
+                    it.copy(profile = profile, profilePhotoFile = photoFile)
+                }
+            }.onFailure { error ->
+                Log.e(TAG, "Memuat profil lokal gagal", error)
+            }
+        }
+    }
+
+    /** Simpan nama/email profil; [onResult] null = sukses. */
+    fun saveProfile(
+        displayName: String,
+        email: String,
+        onResult: (String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    profileRepository.saveProfile(displayName, email)
+                }
+            }.onSuccess { profile ->
+                _uiState.update {
+                    it.copy(
+                        profile = profile,
+                        profilePhotoFile =
+                            profileRepository.profilePhotoFile(profile),
+                    )
+                }
+                onResult(null)
+            }.onFailure { error ->
+                Log.e(TAG, "Menyimpan profil lokal gagal", error)
+                onResult(error.message ?: "Profil gagal disimpan")
+            }
+        }
+    }
+
+    /** Salin foto pilihan Photo Picker ke penyimpanan internal. */
+    fun setProfilePhoto(uri: android.net.Uri, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    profileRepository.setProfilePhoto(uri)
+                }
+            }.onSuccess { profile ->
+                _uiState.update {
+                    it.copy(
+                        profile = profile,
+                        profilePhotoFile =
+                            profileRepository.profilePhotoFile(profile),
+                    )
+                }
+                onResult(null)
+            }.onFailure { error ->
+                Log.e(TAG, "Menyimpan foto profil gagal", error)
+                onResult(error.message ?: "Foto gagal disimpan")
+            }
+        }
+    }
+
+    fun removeProfilePhoto(onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    profileRepository.removeProfilePhoto()
+                }
+            }.onSuccess { profile ->
+                _uiState.update {
+                    it.copy(profile = profile, profilePhotoFile = null)
+                }
+                onResult(null)
+            }.onFailure { error ->
+                Log.e(TAG, "Menghapus foto profil gagal", error)
+                onResult(error.message ?: "Foto gagal dihapus")
+            }
         }
     }
 
@@ -536,15 +647,19 @@ class ShuuchuuViewModel @Inject constructor(
                 SessionServiceController.stop(appContext)
                 prepareSleepScheduler.cancelAll()
                 DailyUsageRollupWorker.cancel(appContext)
-                withContext(Dispatchers.IO) { dataWipeRepository.wipeAllData() }
+                withContext(Dispatchers.IO) {
+                    dataWipeRepository.wipeAllData()
+                    profileRepository.deleteProfileAndPhoto()
+                }
                 preferencesStore.initializeDefaults(orchestrator.today().toString())
             }.onSuccess {
                 _uiState.update {
+                    // Preferensi kembali default penuh (tema Sumi,
+                    // onboarding belum selesai) — jangan bawa tema lama
+                    // pengguna ke onboarding berikutnya.
                     ShuuchuuUiState(
                         loading = false,
-                        preferences = it.preferences.copy(
-                            onboardingCompleted = false,
-                        ),
+                        preferences = SessionPreferences(),
                         banner = "Semua data lokal sudah dihapus. " +
                             "Kamu bisa mulai lagi dari awal kapan saja.",
                     )

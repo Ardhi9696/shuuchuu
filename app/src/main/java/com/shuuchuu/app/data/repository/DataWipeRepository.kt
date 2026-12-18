@@ -26,6 +26,7 @@ class DataWipeRepository @Inject constructor(
             queries.deleteAllDailyAppUsage()
             queries.deleteAllAppRules()
             queries.deleteAllSeasonArchives()
+            queries.deleteUserProfile()
             queries.deleteCustomPresets()
             // Preset bawaan dipertahankan sebagai seed, tetapi suntingan
             // durasi user ikut dibersihkan agar benar-benar kembali awal.

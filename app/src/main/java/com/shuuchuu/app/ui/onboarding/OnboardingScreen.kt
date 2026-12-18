@@ -55,8 +55,12 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by remember { mutableIntStateOf(0) }
-    var theme by remember { mutableStateOf(initialTheme) }
-    var target by remember { mutableIntStateOf(initialTargetMin) }
+    // Kunci remember pada nilai awal: pengguna baru selalu mulai dari
+    // default Sumi (DARK) dan tidak mewarisi tema lama setelah
+    // Hapus Semua Data; pilihan user di slide tidak ter-reset karena
+    // initialTheme tidak berubah selama onboarding berjalan.
+    var theme by remember(initialTheme) { mutableStateOf(initialTheme) }
+    var target by remember(initialTargetMin) { mutableIntStateOf(initialTargetMin) }
 
     Surface(
         modifier = modifier.fillMaxSize(),

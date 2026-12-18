@@ -29,7 +29,7 @@ YANG MEMBUATNYA BEDA
 
 PRIVASI MUTLAK, 100% OFFLINE
 
-Shuuchuu tidak punya izin akses internet. Bukan "kami berjanji tidak mengirim data" — aplikasinya secara teknis tidak bisa mengirim apa pun. Tanpa akun, tanpa iklan, tanpa pelacakan, tanpa SDK analitik. Isi notifikasi tidak pernah dibaca; yang dihitung hanya jumlahnya. Semua riwayat dan statistik tinggal di HP kamu, dan bisa dihapus permanen kapan saja dari menu Aturan.
+Shuuchuu tidak punya izin akses internet. Bukan "kami berjanji tidak mengirim data" — aplikasinya secara teknis tidak bisa mengirim apa pun. Tanpa akun cloud, tanpa iklan, tanpa pelacakan, tanpa SDK analitik. Profil lokal opsional (nama, email, foto) hanya tersimpan di perangkat sebagai persiapan sinkronisasi nanti. Isi notifikasi tidak pernah dibaca; yang dihitung hanya jumlahnya. Semua riwayat dan statistik tinggal di HP kamu, dan bisa dihapus permanen kapan saja dari menu Aturan.
 
 Izin sistem (akses penggunaan, tampil di atas aplikasi, akses notifikasi) bersifat opsional dan diaktifkan bertahap dengan penjelasan transparan. Timer dasar berjalan penuh tanpa izin apa pun.
 

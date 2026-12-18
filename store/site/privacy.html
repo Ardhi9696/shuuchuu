@@ -29,7 +29,7 @@
 <p>Shuuchuu adalah timer fokus yang berjalan sepenuhnya di perangkat Anda.
 Aplikasi ini <strong>tidak memiliki izin akses internet</strong>
 (<code>android.permission.INTERNET</code> tidak dideklarasikan), tidak memiliki
-server, tidak meminta akun, tidak menampilkan iklan, dan tidak menyertakan SDK
+server, tidak meminta akun cloud, tidak menampilkan iklan, dan tidak menyertakan SDK
 analitik, pelacakan, atau laporan kerusakan pihak ketiga. Kami tidak
 mengumpulkan, mengirim, menjual, atau membagikan data pribadi apa pun — karena
 secara teknis aplikasi ini tidak bisa mengirim data ke mana pun.</p>
@@ -44,6 +44,7 @@ secara teknis aplikasi ini tidak bisa mengirim data ke mana pun.</p>
 <li>Aturan per aplikasi yang Anda pilih sendiri (diblokir / notifikasi ditahan / pengecualian).</li>
 <li>Preset durasi, jadwal persiapan tidur, tema, dan preferensi lain.</li>
 <li>Jumlah (angka) notifikasi yang ditahan selama sesi. Isi notifikasi tidak pernah dibaca atau disimpan.</li>
+<li>Profil akun lokal opsional yang Anda buat sendiri di menu Aturan → Akun: nama tampilan, alamat email, dan foto profil pilihan Anda (disalin ke penyimpanan internal aplikasi). Profil ini persiapan fitur sinkronisasi di masa depan; saat ini hanya tersimpan di perangkat, tidak ada kata sandi, dan tidak ada data profil yang dikirim ke mana pun.</li>
 </ul>
 <p>Data ini tidak pernah meninggalkan perangkat. Pencadangan cloud Android
 untuk aplikasi ini dimatikan (<code>allowBackup=false</code>), sehingga data
@@ -70,11 +71,11 @@ perangkat, dan tidak meminta akses ke seluruh daftar aplikasi terpasang
 (<code>QUERY_ALL_PACKAGES</code>).</p>
 
 <h2>Penghapusan data</h2>
-<p>Anda memegang kendali penuh: menu <strong>Aturan → Hapus Semua Data</strong>
-menghapus seluruh riwayat sesi, statistik, aturan aplikasi, preset kustom, dan
-preferensi secara permanen dari perangkat. Menghapus data aplikasi lewat
+<p>Anda memegang kendali penuh: menu <strong>Aturan → Data &amp; Privasi → Hapus Semua Data</strong>
+menghapus seluruh riwayat sesi, statistik, aturan aplikasi, preset kustom,
+profil akun lokal beserta fotonya, dan preferensi secara permanen dari perangkat. Menghapus data aplikasi lewat
 Pengaturan Android, atau mencopot (uninstall) Shuuchuu, juga menghapus
-semuanya. Karena tidak ada akun dan tidak ada server, tidak ada data yang perlu
+semuanya. Karena tidak ada akun cloud dan tidak ada server, tidak ada data yang perlu
 diminta penghapusannya kepada kami.</p>
 
 <h2>Anak-anak</h2>
@@ -103,7 +104,7 @@ sebelum fitur itu dirilis.</p>
 <p>Shuuchuu is a focus timer that runs entirely on your device. The app
 <strong>does not hold the internet permission</strong>
 (<code>android.permission.INTERNET</code> is not declared), has no server, asks
-for no account, shows no ads, and includes no third-party analytics, tracking,
+for no cloud account, shows no ads, and includes no third-party analytics, tracking,
 or crash-reporting SDKs. We do not collect, transmit, sell, or share any
 personal data — the app is technically unable to send data anywhere.</p>
 
@@ -117,6 +118,7 @@ personal data — the app is technically unable to send data anywhere.</p>
 <li>Per-app rules you choose yourself (blocked / notifications held / exception).</li>
 <li>Duration presets, bedtime-preparation schedule, theme, and other preferences.</li>
 <li>A numeric count of notifications held during a session. Notification content is never read or stored.</li>
+<li>An optional local account profile you create yourself under Rules → Account: display name, email address, and a profile photo you pick (copied into the app's internal storage). The profile is preparation for a future sync feature; for now it is stored only on your device, there is no password, and no profile data is sent anywhere.</li>
 </ul>
 <p>This data never leaves your device. Android cloud backup is disabled for
 this app (<code>allowBackup=false</code>), so Shuuchuu data is not uploaded to
@@ -143,10 +145,10 @@ administrator, and does not request access to your full installed-app list
 (<code>QUERY_ALL_PACKAGES</code>).</p>
 
 <h2>Deleting your data</h2>
-<p>You are in full control: <strong>Rules → Delete All Data</strong> permanently
-erases all session history, statistics, app rules, custom presets, and
-preferences from the device. Clearing the app's storage in Android Settings, or
-uninstalling Shuuchuu, also removes everything. Because there is no account and
+<p>You are in full control: <strong>Rules → Data &amp; Privacy → Delete All Data</strong> permanently
+erases all session history, statistics, app rules, custom presets, the local
+account profile including its photo, and preferences from the device. Clearing the app's storage in Android Settings, or
+uninstalling Shuuchuu, also removes everything. Because there is no cloud account and
 no server, there is no data you need to ask us to delete.</p>
 
 <h2>Children</h2>

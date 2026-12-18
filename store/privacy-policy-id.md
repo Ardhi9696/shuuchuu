@@ -10,7 +10,7 @@
 Shuuchuu adalah timer fokus yang berjalan sepenuhnya di perangkat
 Anda. Aplikasi ini **tidak memiliki izin akses internet**
 (`android.permission.INTERNET` tidak dideklarasikan), tidak memiliki
-server, tidak meminta akun, tidak menampilkan iklan, dan tidak
+server, tidak meminta akun cloud, tidak menampilkan iklan, dan tidak
 menyertakan SDK analitik, pelacakan, atau laporan kerusakan pihak
 ketiga. Kami tidak mengumpulkan, mengirim, menjual, atau membagikan
 data pribadi apa pun — karena secara teknis aplikasi ini tidak bisa
@@ -33,6 +33,12 @@ berikut **hanya di penyimpanan internal aplikasi di perangkat Anda**:
 - Preset durasi, jadwal persiapan tidur, tema, dan preferensi lain.
 - Jumlah (angka) notifikasi yang ditahan selama sesi. Isi notifikasi
   tidak pernah dibaca atau disimpan (lihat di bawah).
+- Profil akun lokal opsional yang Anda buat sendiri di menu
+  Aturan → Akun: nama tampilan, alamat email, dan foto profil pilihan
+  Anda (disalin ke penyimpanan internal aplikasi). Profil ini adalah
+  persiapan fitur sinkronisasi di masa depan; saat ini profil hanya
+  tersimpan di perangkat, tidak ada kata sandi, dan tidak ada data
+  profil yang dikirim ke mana pun.
 
 Data ini tidak pernah meninggalkan perangkat. Pencadangan cloud
 Android untuk aplikasi ini dimatikan (`allowBackup=false`), sehingga
@@ -86,13 +92,14 @@ aplikasi terpasang (`QUERY_ALL_PACKAGES`).
 
 Anda memegang kendali penuh:
 
-- Menu **Aturan → Hapus Semua Data** menghapus seluruh riwayat sesi,
-  statistik, aturan aplikasi, preset kustom, dan preferensi secara
-  permanen dari perangkat.
+- Menu **Aturan → Data & Privasi → Hapus Semua Data** menghapus
+  seluruh riwayat sesi, statistik, aturan aplikasi, preset kustom,
+  profil akun lokal beserta fotonya, dan preferensi secara permanen
+  dari perangkat.
 - Menghapus data aplikasi lewat Pengaturan Android, atau mencopot
   (uninstall) Shuuchuu, juga menghapus semuanya.
 
-Karena tidak ada akun dan tidak ada server, tidak ada data yang perlu
+Karena tidak ada akun cloud dan tidak ada server, tidak ada data yang perlu
 diminta penghapusannya kepada kami.
 
 ## Anak-anak

@@ -255,4 +255,41 @@ class ShuuchuuDatabaseTest {
         assertEquals(364L % 150, rows.last().focus_min)
         assertTrue("Query heatmap 365 terlalu lambat: ${elapsedMs}ms", elapsedMs < 1_000)
     }
+
+    @Test
+    fun profilAkunLokalSatuBarisDanTerhapus() {
+        assertNull(queries.getUserProfile().executeAsOneOrNull())
+
+        queries.upsertUserProfile(
+            accountId = "uuid-1",
+            displayName = "Ardhi",
+            email = "ardhi@contoh.com",
+            photoFileName = null,
+            createdAtMs = 100,
+            updatedAtMs = 100,
+            syncStatus = "LOCAL_ONLY",
+        )
+        var row = queries.getUserProfile().executeAsOne()
+        assertEquals("uuid-1", row.account_id)
+        assertEquals("LOCAL_ONLY", row.sync_status)
+
+        // Upsert kedua mengganti baris yang sama (id selalu 1).
+        queries.upsertUserProfile(
+            accountId = "uuid-1",
+            displayName = "Ardhi Imron",
+            email = "ardhi@contoh.com",
+            photoFileName = "avatar.jpg",
+            createdAtMs = 100,
+            updatedAtMs = 200,
+            syncStatus = "LOCAL_ONLY",
+        )
+        row = queries.getUserProfile().executeAsOne()
+        assertEquals("Ardhi Imron", row.display_name)
+        assertEquals("avatar.jpg", row.photo_file_name)
+        assertEquals(100L, row.created_at_ms)
+        assertEquals(200L, row.updated_at_ms)
+
+        queries.deleteUserProfile()
+        assertNull(queries.getUserProfile().executeAsOneOrNull())
+    }
 }

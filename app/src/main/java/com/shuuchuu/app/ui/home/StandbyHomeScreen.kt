@@ -40,6 +40,7 @@ import com.shuuchuu.app.domain.model.Preset
 import com.shuuchuu.app.domain.stats.StatsLogic
 import com.shuuchuu.app.ui.ShuuchuuUiState
 import com.shuuchuu.app.domain.format.formatThousands
+import com.shuuchuu.app.ui.components.ProfileAvatar
 import com.shuuchuu.app.ui.components.ShuuchuuCard
 import com.shuuchuu.app.ui.components.ShuuchuuProgressBar
 
@@ -93,6 +94,7 @@ fun StandbyHomeScreen(
     onStartPrepareSleep: () -> Unit,
     onDismissBasicModeBanner: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val prefs = state.preferences
@@ -126,11 +128,38 @@ fun StandbyHomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "SHUUCHUU 集中",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement =
+                        Arrangement.spacedBy(ShuuchuuSpacing.sm),
+                    modifier = Modifier
+                        .clickable { onOpenAccount() }
+                        .semantics {
+                            contentDescription =
+                                "Buka profil akun lokal"
+                        },
+                ) {
+                    ProfileAvatar(
+                        profile = state.profile,
+                        photoFile = state.profilePhotoFile,
+                        size = 36.dp,
+                    )
+                    Column {
+                        Text(
+                            text = "SHUUCHUU 集中",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        state.profile?.let { profile ->
+                            Text(
+                                text = profile.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (prefs.sleepScheduleEnabled) {
                         "Tidur %02d:%02d".format(

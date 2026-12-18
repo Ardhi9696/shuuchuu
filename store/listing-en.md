@@ -29,7 +29,7 @@ WHAT MAKES IT DIFFERENT
 
 ABSOLUTE PRIVACY, 100% OFFLINE
 
-Shuuchuu holds no internet permission. Not "we promise not to send data" — the app is technically unable to send anything. No account, no ads, no tracking, no analytics SDKs. Notification content is never read; only the count is tallied. All history and statistics stay on your phone, and can be permanently erased anytime from the Rules tab.
+Shuuchuu holds no internet permission. Not "we promise not to send data" — the app is technically unable to send anything. No cloud account, no ads, no tracking, no analytics SDKs. An optional local profile (name, email, photo) is stored only on your device, in preparation for future sync. Notification content is never read; only the count is tallied. All history and statistics stay on your phone, and can be permanently erased anytime from the Rules tab.
 
 System permissions (usage access, display over other apps, notification access) are optional and enabled step by step with transparent explanations. The basic timer runs fully with no permissions at all.
 

@@ -1,0 +1,11 @@
+-- Migrasi v1 -> v2: profil akun lokal (persiapan sinkronisasi cloud).
+CREATE TABLE user_profile (
+    id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+    account_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    photo_file_name TEXT,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
+);

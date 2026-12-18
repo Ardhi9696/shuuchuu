@@ -10,7 +10,7 @@
 Shuuchuu is a focus timer that runs entirely on your device. The app
 **does not hold the internet permission**
 (`android.permission.INTERNET` is not declared), has no server, asks
-for no account, shows no ads, and includes no third-party analytics,
+for no cloud account, shows no ads, and includes no third-party analytics,
 tracking, or crash-reporting SDKs. We do not collect, transmit, sell,
 or share any personal data — the app is technically unable to send
 data anywhere.
@@ -32,6 +32,12 @@ following **only in the app's internal storage on your device**:
   preferences.
 - A numeric count of notifications held during a session. Notification
   content is never read or stored (see below).
+- An optional local account profile you create yourself under
+  Rules → Account: display name, email address, and a profile photo
+  you pick (copied into the app's internal storage). The profile is
+  preparation for a future sync feature; for now it is stored only on
+  your device, there is no password, and no profile data is sent
+  anywhere.
 
 This data never leaves your device. Android cloud backup is disabled
 for this app (`allowBackup=false`), so Shuuchuu data is not uploaded
@@ -83,13 +89,14 @@ installed-app list (`QUERY_ALL_PACKAGES`).
 
 You are in full control:
 
-- **Rules → Delete All Data** permanently erases all session history,
-  statistics, app rules, custom presets, and preferences from the
+- **Rules → Data & Privacy → Delete All Data** permanently erases all
+  session history, statistics, app rules, custom presets, the local
+  account profile including its photo, and preferences from the
   device.
 - Clearing the app's storage in Android Settings, or uninstalling
   Shuuchuu, also removes everything.
 
-Because there is no account and no server, there is no data you need
+Because there is no cloud account and no server, there is no data you need
 to ask us to delete.
 
 ## Children

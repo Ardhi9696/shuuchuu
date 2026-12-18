@@ -298,13 +298,16 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                     onDismissBasicModeBanner =
                         viewModel::dismissBasicModeBanner,
                     onOpenPermissions = {
-                        viewModel.selectTab(StandbyTab.ATURAN)
+                        viewModel.openRulesSection(RulesSection.IZIN)
+                    },
+                    onOpenAccount = {
+                        viewModel.openRulesSection(RulesSection.AKUN)
                     },
                 )
                 StandbyTab.STATISTIK -> StatsTab(
                     state = state,
                     onOpenPermissions = {
-                        viewModel.selectTab(StandbyTab.ATURAN)
+                        viewModel.openRulesSection(RulesSection.IZIN)
                     },
                     onStartFirstSession = {
                         viewModel.selectTab(StandbyTab.BERANDA)
@@ -313,6 +316,7 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                 StandbyTab.RANK -> RankTab(state)
                 StandbyTab.ATURAN -> RulesTab(
                     state = state,
+                    onSectionChange = viewModel::setRulesSection,
                     onThemeMode = viewModel::setThemeMode,
                     onFocusModeGate = viewModel::setFocusModeGate,
                     onFlipPhone = viewModel::setFlipPhone,
@@ -324,6 +328,9 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                     onImportSuspended = viewModel::importSuspendedAsBlocked,
                     onSavePreset = viewModel::savePreset,
                     onDeletePreset = viewModel::deletePreset,
+                    onSaveProfile = viewModel::saveProfile,
+                    onSetProfilePhoto = viewModel::setProfilePhoto,
+                    onRemoveProfilePhoto = viewModel::removeProfilePhoto,
                     onWipeAllData = viewModel::wipeAllData,
                 )
             }
