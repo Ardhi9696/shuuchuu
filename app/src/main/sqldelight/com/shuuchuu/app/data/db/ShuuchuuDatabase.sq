@@ -178,7 +178,8 @@ FROM daily_summaries
 WHERE local_date = :localDate;
 
 upsertDailySummary:
-INSERT INTO daily_summaries (
+-- INSERT OR REPLACE, bukan sintaks upsert modern: minSdk 26 = SQLite 3.18.
+INSERT OR REPLACE INTO daily_summaries (
     local_date, focus_min, clean_rest_count, total_rest_count, completed_blocks,
     sleep_lock_clean, emergency_unlocks, blocked_notif_total, earned_exp,
     streak_bonus_pct, standby_screen_ms
@@ -188,25 +189,12 @@ VALUES (
     :sleepLockClean, :emergencyUnlocks, :blockedNotifTotal, :earnedExp,
     :streakBonusPct, :standbyScreenMs
 )
-ON CONFLICT(local_date) DO UPDATE SET
-    focus_min = excluded.focus_min,
-    clean_rest_count = excluded.clean_rest_count,
-    total_rest_count = excluded.total_rest_count,
-    completed_blocks = excluded.completed_blocks,
-    sleep_lock_clean = excluded.sleep_lock_clean,
-    emergency_unlocks = excluded.emergency_unlocks,
-    blocked_notif_total = excluded.blocked_notif_total,
-    earned_exp = excluded.earned_exp,
-    streak_bonus_pct = excluded.streak_bonus_pct,
-    standby_screen_ms = excluded.standby_screen_ms;
+;
 
 upsertDailyAppUsage:
-INSERT INTO daily_app_usage (local_date, package_name, app_label, foreground_ms, updated_at_ms)
+INSERT OR REPLACE INTO daily_app_usage (local_date, package_name, app_label, foreground_ms, updated_at_ms)
 VALUES (:localDate, :packageName, :appLabel, :foregroundMs, :updatedAtMs)
-ON CONFLICT(local_date, package_name) DO UPDATE SET
-    app_label = excluded.app_label,
-    foreground_ms = excluded.foreground_ms,
-    updated_at_ms = excluded.updated_at_ms;
+;
 
 getAppRules:
 SELECT *
@@ -219,13 +207,9 @@ FROM app_rules
 WHERE package_name = :packageName;
 
 upsertAppRule:
-INSERT INTO app_rules (package_name, is_blocked_in_focus, is_notif_muted, is_always_allowed, updated_at_ms)
+INSERT OR REPLACE INTO app_rules (package_name, is_blocked_in_focus, is_notif_muted, is_always_allowed, updated_at_ms)
 VALUES (:packageName, :isBlockedInFocus, :isNotifMuted, :isAlwaysAllowed, :updatedAtMs)
-ON CONFLICT(package_name) DO UPDATE SET
-    is_blocked_in_focus = excluded.is_blocked_in_focus,
-    is_notif_muted = excluded.is_notif_muted,
-    is_always_allowed = excluded.is_always_allowed,
-    updated_at_ms = excluded.updated_at_ms;
+;
 
 insertSeasonArchive:
 INSERT INTO season_archives (season_id, title, start_date, end_date, total_exp, peak_rank, archived_at_ms)
