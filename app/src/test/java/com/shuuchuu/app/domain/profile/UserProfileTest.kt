@@ -36,7 +36,8 @@ class UserProfileTest {
 
     @Test
     fun inisialAvatarFallback() {
-        assertEquals("AI", initialsOf("Ardhi Imron Sholihin"))
+        // Inisial = huruf pertama kata pertama + kata terakhir.
+        assertEquals("AS", initialsOf("Ardhi Imron Sholihin"))
         assertEquals("A", initialsOf("Ardhi"))
         assertEquals("集", initialsOf("   "))
     }
