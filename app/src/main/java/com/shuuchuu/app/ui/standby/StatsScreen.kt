@@ -562,13 +562,13 @@ internal fun formatClock(epochMs: Long): String =
         .format(DateTimeFormatter.ofPattern("HH:mm"))
 
 internal fun formatDateShort(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern("d MMM", Locale("id", "ID")))
+    date.format(DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("id-ID")))
 
 internal fun formatDateLong(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale("id", "ID")))
+    date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.forLanguageTag("id-ID")))
 
 private fun monthName(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale("id", "ID")))
+    date.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("id-ID")))
 
 @Composable
 internal fun TabScaffold(

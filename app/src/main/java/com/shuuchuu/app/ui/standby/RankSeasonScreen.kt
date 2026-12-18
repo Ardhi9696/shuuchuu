@@ -38,7 +38,9 @@ fun RankTab(state: ShuuchuuUiState) {
         prefs.seasonStartDate.takeIf { it.isNotEmpty() }
             ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     }
-    val countdown = seasonStart?.let { StatsLogic.seasonCountdown(it, today) }
+    val season = seasonStart?.let { start ->
+        start to StatsLogic.seasonCountdown(start, today)
+    }
 
     TabScaffold(title = "Rank & Musim") {
         ShuuchuuCard {
@@ -102,7 +104,8 @@ fun RankTab(state: ShuuchuuUiState) {
                     "${formatThousands(prefs.seasonExp)} EXP",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (countdown != null && seasonStart != null) {
+            if (season != null) {
+                val (seasonStart, countdown) = season
                 ShuuchuuProgressBar(
                     progress = (countdown.daysElapsed.toFloat() /
                         StatsLogic.SEASON_LENGTH_DAYS.toFloat()).coerceIn(0f, 1f),

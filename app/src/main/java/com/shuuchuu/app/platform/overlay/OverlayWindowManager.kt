@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -151,6 +152,10 @@ class OverlayWindowManager @Inject constructor(
             setContent {
                 ShuuchuuTheme(darkTheme = true) {
                     val snapshot by snapshotFlow.collectAsState()
+                    // IME insets modern: konten (dialog kode darurat)
+                    // terangkat di atas keyboard tanpa
+                    // SOFT_INPUT_ADJUST_RESIZE yang deprecated.
+                    Box(Modifier.fillMaxSize().imePadding()) {
                     when (decision) {
                         OverlayDecision.SHOW_LOCK -> snapshot?.let { snap ->
                             LockOverlayScreen(
@@ -166,6 +171,7 @@ class OverlayWindowManager @Inject constructor(
                                 onReturnToShuuchuu = { openMainActivity() },
                             )
                         OverlayDecision.HIDE -> Unit
+                    }
                     }
                 }
             }
@@ -185,8 +191,14 @@ class OverlayWindowManager @Inject constructor(
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            softInputMode =
-                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                // API 26-29 belum punya IME insets yang andal untuk
+                // window overlay; adjust-resize lama dipertahankan
+                // hanya di sana. API 30+ memakai imePadding() di atas.
+                @Suppress("DEPRECATION")
+                softInputMode =
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            }
         }
         runCatching {
             manager.addView(view, params)

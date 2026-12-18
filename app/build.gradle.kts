@@ -15,8 +15,8 @@ android {
         applicationId = "com.shuuchuu.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -70,12 +70,25 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+        jniLibs {
+            // Dua .so AndroidX ini memang tidak bisa di-strip AGP dan
+            // selama ini dipaket apa adanya; nyatakan eksplisit agar
+            // stripReleaseDebugSymbols tidak memperingatkan tiap build.
+            keepDebugSymbols += setOf(
+                "**/libandroidx.graphics.path.so",
+                "**/libdatastore_shared_counter.so",
+            )
+        }
     }
 }
 
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // KT-73255: qualifier Hilt (@ApplicationContext) pada parameter
+        // konstruktor property diterapkan ke parameter + field, perilaku
+        // yang akan jadi default Kotlin berikutnya.
+        freeCompilerArgs.add("-Xannotation-default-target=param-property")
     }
 }
 

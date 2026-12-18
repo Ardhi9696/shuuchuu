@@ -45,20 +45,14 @@ class PermissionChecker @Inject constructor(
     fun hasUsageAccess(): Boolean = runCatching {
         val appOps = context.getSystemService(AppOpsManager::class.java)
             ?: return false
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(),
-                context.packageName,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(),
-                context.packageName,
-            )
-        }
+        // API 36 men-deprecate unsafeCheckOpNoThrow dan mengembalikan
+        // checkOpNoThrow sebagai jalur resmi; metode ini tersedia sejak
+        // API 19 sehingga cukup satu jalur untuk minSdk 26.
+        val mode = appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            android.os.Process.myUid(),
+            context.packageName,
+        )
         mode == AppOpsManager.MODE_ALLOWED
     }.onFailure { Log.w(TAG, "Cek usage access gagal", it) }
         .getOrDefault(false)
