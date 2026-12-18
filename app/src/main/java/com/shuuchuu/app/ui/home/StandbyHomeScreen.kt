@@ -205,7 +205,7 @@ fun StandbyHomeScreen(
                     text = if (nextRank == null) {
                         "${formatThousands(prefs.allTimeExp)} EXP · tingkat tertinggi"
                     } else {
-                        ${formatThousands(prefs.allTimeExp)} EXP · " +
+                        "${formatThousands(prefs.allTimeExp)} EXP · " +
                             "${formatThousands(nextRank.thresholdExp - prefs.allTimeExp)} EXP lagi " +
                             "menuju ${nextRank.displayName}"
                     },
