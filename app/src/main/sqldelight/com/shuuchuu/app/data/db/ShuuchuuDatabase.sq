@@ -1,0 +1,260 @@
+-- ShuuchuuDatabase.sq
+-- Skema database v1 (milestone M1). Seluruh data lokal di perangkat;
+-- aplikasi tidak mendeklarasikan izin INTERNET.
+
+CREATE TABLE session_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    block_id TEXT NOT NULL,
+    preset_id INTEGER,
+    cycle_index INTEGER NOT NULL DEFAULT 1,
+    local_date TEXT NOT NULL,
+    sleep_night_date TEXT,
+    mode TEXT NOT NULL CHECK (mode IN ('FOCUS', 'OFFLINE_REST', 'REWARD', 'COOLDOWN', 'PREPARE_SLEEP')),
+    planned_sec INTEGER NOT NULL,
+    actual_sec INTEGER NOT NULL,
+    overtime_sec INTEGER NOT NULL DEFAULT 0,
+    was_clean INTEGER NOT NULL DEFAULT 1,
+    is_emergency_exit INTEGER NOT NULL DEFAULT 0,
+    is_reward_bypassed INTEGER NOT NULL DEFAULT 0,
+    blocked_notif_count INTEGER NOT NULL DEFAULT 0,
+    earned_exp INTEGER NOT NULL DEFAULT 0,
+    started_at_ms INTEGER NOT NULL,
+    ended_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX idx_session_logs_date ON session_logs(local_date);
+CREATE INDEX idx_session_logs_block ON session_logs(block_id);
+CREATE INDEX idx_session_logs_sleep_night ON session_logs(sleep_night_date);
+
+CREATE TABLE daily_summaries (
+    local_date TEXT PRIMARY KEY NOT NULL,
+    focus_min INTEGER NOT NULL DEFAULT 0,
+    clean_rest_count INTEGER NOT NULL DEFAULT 0,
+    total_rest_count INTEGER NOT NULL DEFAULT 0,
+    completed_blocks INTEGER NOT NULL DEFAULT 0,
+    sleep_lock_clean INTEGER NOT NULL DEFAULT 0,
+    emergency_unlocks INTEGER NOT NULL DEFAULT 0,
+    blocked_notif_total INTEGER NOT NULL DEFAULT 0,
+    earned_exp INTEGER NOT NULL DEFAULT 0,
+    streak_bonus_pct INTEGER NOT NULL DEFAULT 0,
+    standby_screen_ms INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE daily_app_usage (
+    local_date TEXT NOT NULL,
+    package_name TEXT NOT NULL,
+    app_label TEXT NOT NULL,
+    foreground_ms INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (local_date, package_name)
+);
+
+CREATE INDEX idx_daily_usage_date ON daily_app_usage(local_date);
+
+CREATE TABLE app_rules (
+    package_name TEXT PRIMARY KEY NOT NULL,
+    is_blocked_in_focus INTEGER NOT NULL DEFAULT 0,
+    is_notif_muted INTEGER NOT NULL DEFAULT 0,
+    is_always_allowed INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    focus_min INTEGER NOT NULL,
+    rest_min INTEGER NOT NULL,
+    reward_min INTEGER NOT NULL,
+    cooldown_min INTEGER NOT NULL,
+    cycles_per_block INTEGER NOT NULL DEFAULT 1,
+    is_built_in INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+-- Seed 3 preset bawaan. Harus selalu sinkron dengan Preset.BUILT_INS.
+INSERT INTO presets (name, focus_min, rest_min, reward_min, cooldown_min, cycles_per_block, is_built_in, sort_order)
+VALUES
+('Anti-Mager', 10, 3, 5, 2, 1, 1, 1),
+('Harian', 30, 5, 10, 2, 1, 1, 2),
+('Blok', 30, 7, 15, 3, 2, 1, 3);
+
+CREATE TABLE season_archives (
+    season_id INTEGER PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    total_exp INTEGER NOT NULL DEFAULT 0,
+    peak_rank TEXT NOT NULL,
+    archived_at_ms INTEGER NOT NULL
+);
+
+-- Query operasional kritis
+
+getYearHeatmap:
+SELECT local_date, focus_min, completed_blocks, earned_exp
+FROM daily_summaries
+WHERE local_date >= :startDate AND local_date <= :endDate
+ORDER BY local_date ASC;
+
+getTopUsedAppsLast7Days:
+SELECT package_name, app_label, SUM(foreground_ms) AS total_foreground_ms
+FROM daily_app_usage
+WHERE local_date >= :startDate
+GROUP BY package_name
+ORDER BY total_foreground_ms DESC
+LIMIT 10;
+
+getTodayFocusMinutes:
+SELECT COALESCE(focus_min, 0)
+FROM daily_summaries
+WHERE local_date = :localDate;
+
+hasCleanSleepNight:
+SELECT COUNT(*)
+FROM session_logs
+WHERE mode = 'PREPARE_SLEEP'
+  AND sleep_night_date = :sleepNightDate
+  AND was_clean = 1
+  AND is_emergency_exit = 0;
+
+-- Query pendukung
+
+getAllPresets:
+SELECT *
+FROM presets
+ORDER BY sort_order ASC, id ASC;
+
+getPresetById:
+SELECT *
+FROM presets
+WHERE id = :id;
+
+insertPreset:
+INSERT INTO presets (name, focus_min, rest_min, reward_min, cooldown_min, cycles_per_block, is_built_in, sort_order)
+VALUES (:name, :focusMin, :restMin, :rewardMin, :cooldownMin, :cyclesPerBlock, :isBuiltIn, :sortOrder);
+
+updatePreset:
+UPDATE presets
+SET name = :name,
+    focus_min = :focusMin,
+    rest_min = :restMin,
+    reward_min = :rewardMin,
+    cooldown_min = :cooldownMin,
+    cycles_per_block = :cyclesPerBlock,
+    sort_order = :sortOrder
+WHERE id = :id;
+
+deleteCustomPreset:
+DELETE FROM presets
+WHERE id = :id AND is_built_in = 0;
+
+insertSessionLog:
+INSERT INTO session_logs (
+    block_id, preset_id, cycle_index, local_date, sleep_night_date, mode,
+    planned_sec, actual_sec, overtime_sec, was_clean, is_emergency_exit,
+    is_reward_bypassed, blocked_notif_count, earned_exp, started_at_ms, ended_at_ms
+)
+VALUES (
+    :blockId, :presetId, :cycleIndex, :localDate, :sleepNightDate, :mode,
+    :plannedSec, :actualSec, :overtimeSec, :wasClean, :isEmergencyExit,
+    :isRewardBypassed, :blockedNotifCount, :earnedExp, :startedAtMs, :endedAtMs
+);
+
+getSessionLogsByBlock:
+SELECT *
+FROM session_logs
+WHERE block_id = :blockId
+ORDER BY started_at_ms ASC, id ASC;
+
+getSessionLogsByDate:
+SELECT *
+FROM session_logs
+WHERE local_date = :localDate
+ORDER BY started_at_ms ASC, id ASC;
+
+getDailySummary:
+SELECT *
+FROM daily_summaries
+WHERE local_date = :localDate;
+
+upsertDailySummary:
+INSERT INTO daily_summaries (
+    local_date, focus_min, clean_rest_count, total_rest_count, completed_blocks,
+    sleep_lock_clean, emergency_unlocks, blocked_notif_total, earned_exp,
+    streak_bonus_pct, standby_screen_ms
+)
+VALUES (
+    :localDate, :focusMin, :cleanRestCount, :totalRestCount, :completedBlocks,
+    :sleepLockClean, :emergencyUnlocks, :blockedNotifTotal, :earnedExp,
+    :streakBonusPct, :standbyScreenMs
+)
+ON CONFLICT(local_date) DO UPDATE SET
+    focus_min = excluded.focus_min,
+    clean_rest_count = excluded.clean_rest_count,
+    total_rest_count = excluded.total_rest_count,
+    completed_blocks = excluded.completed_blocks,
+    sleep_lock_clean = excluded.sleep_lock_clean,
+    emergency_unlocks = excluded.emergency_unlocks,
+    blocked_notif_total = excluded.blocked_notif_total,
+    earned_exp = excluded.earned_exp,
+    streak_bonus_pct = excluded.streak_bonus_pct,
+    standby_screen_ms = excluded.standby_screen_ms;
+
+upsertDailyAppUsage:
+INSERT INTO daily_app_usage (local_date, package_name, app_label, foreground_ms, updated_at_ms)
+VALUES (:localDate, :packageName, :appLabel, :foregroundMs, :updatedAtMs)
+ON CONFLICT(local_date, package_name) DO UPDATE SET
+    app_label = excluded.app_label,
+    foreground_ms = excluded.foreground_ms,
+    updated_at_ms = excluded.updated_at_ms;
+
+getAppRules:
+SELECT *
+FROM app_rules
+ORDER BY package_name ASC;
+
+getAppRule:
+SELECT *
+FROM app_rules
+WHERE package_name = :packageName;
+
+upsertAppRule:
+INSERT INTO app_rules (package_name, is_blocked_in_focus, is_notif_muted, is_always_allowed, updated_at_ms)
+VALUES (:packageName, :isBlockedInFocus, :isNotifMuted, :isAlwaysAllowed, :updatedAtMs)
+ON CONFLICT(package_name) DO UPDATE SET
+    is_blocked_in_focus = excluded.is_blocked_in_focus,
+    is_notif_muted = excluded.is_notif_muted,
+    is_always_allowed = excluded.is_always_allowed,
+    updated_at_ms = excluded.updated_at_ms;
+
+insertSeasonArchive:
+INSERT INTO season_archives (season_id, title, start_date, end_date, total_exp, peak_rank, archived_at_ms)
+VALUES (:seasonId, :title, :startDate, :endDate, :totalExp, :peakRank, :archivedAtMs);
+
+getSeasonArchives:
+SELECT *
+FROM season_archives
+ORDER BY season_id DESC;
+
+-- Hapus semua data (BR-29). SQLDelight tidak mendukung BEGIN/COMMIT di
+-- dalam .sq, jadi penghapusan dipecah per tabel dan dijalankan dalam satu
+-- transaction { } oleh repository; perilaku akhirnya identik. Preset
+-- bawaan dipertahankan, preset kustom ikut terhapus.
+
+deleteAllSessionLogs:
+DELETE FROM session_logs;
+
+deleteAllDailySummaries:
+DELETE FROM daily_summaries;
+
+deleteAllDailyAppUsage:
+DELETE FROM daily_app_usage;
+
+deleteAllAppRules:
+DELETE FROM app_rules;
+
+deleteAllSeasonArchives:
+DELETE FROM season_archives;
+
+deleteCustomPresets:
+DELETE FROM presets WHERE is_built_in = 0;

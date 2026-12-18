@@ -1,0 +1,50 @@
+package com.shuuchuu.app.domain.model
+
+/**
+ * Enam mode state machine Shuuchuu.
+ *
+ * Urutan wajib satu blok (BR-01):
+ * STANDBY → FOCUS → OFFLINE_REST → (FOCUS lagi bila cycle < cyclesPerBlock)
+ * → REWARD → COOLDOWN → STANDBY.
+ * PREPARE_SLEEP adalah kunci malam terjadwal yang bisa masuk dari STANDBY,
+ * FOCUS (dengan prompt), atau REWARD (BR-04).
+ */
+enum class ShuuchuuMode {
+    STANDBY,
+    FOCUS,
+    OFFLINE_REST,
+    REWARD,
+    COOLDOWN,
+    PREPARE_SLEEP,
+    ;
+
+    /**
+     * Mode kunci penuh layar OLED #000000 dengan tingkat penguncian identik
+     * (BR-02): blokir seluruh app kecuali telepon/alarm + DND opsional.
+     */
+    val isLockMode: Boolean
+        get() = this == OFFLINE_REST || this == COOLDOWN || this == PREPARE_SLEEP
+
+    /** Overtime hitung maju hanya sah di FOCUS (BR-07); REWARD dilarang (BR-03). */
+    val allowsOvertime: Boolean
+        get() = this == FOCUS
+
+    companion object {
+        /** Parse aman dari nilai tersimpan; nilai tak dikenal jatuh ke STANDBY. */
+        fun fromStoredName(name: String?): ShuuchuuMode =
+            entries.firstOrNull { it.name == name } ?: STANDBY
+    }
+}
+
+/** Preferensi tema antarmuka user. */
+enum class ThemeMode {
+    DARK,
+    LIGHT,
+    SYSTEM,
+    ;
+
+    companion object {
+        fun fromStoredName(name: String?): ThemeMode =
+            entries.firstOrNull { it.name == name } ?: DARK
+    }
+}

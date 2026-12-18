@@ -1,0 +1,85 @@
+# Shuuchuu 集中
+
+Aplikasi Android timer fokus dengan siklus jeda offline dan pembatasan
+distraksi yang ketat tapi manusiawi:
+
+**Belajar → Istirahat No HP → Reward → Transisi No HP → Ulang**
+
+Timer Pomodoro klasik sering gagal di tiga celah: durasi kaku memotong
+flow state, jeda diisi scrolling sehingga memori tidak mengendap, dan
+penalti memicu rasa bersalah. Shuuchuu menempatkan jeda bebas layar tepat
+setelah belajar (sebelum reward), mengunci cukup ketat untuk menahan
+refleks scroll dengan pintu darurat berfriksi tinggi, dan memperlakukan
+pelanggaran sebagai sinyal koreksi ringan — bukan penghancur progress.
+
+## Siklus & preset bawaan
+
+Enam mode: `STANDBY`, `FOCUS`, `OFFLINE_REST`, `REWARD`, `COOLDOWN`,
+`PREPARE_SLEEP` (kunci malam terjadwal sebelum jam tidur). Urutan siklus
+wajib; `OFFLINE_REST` tidak boleh dilompati menuju `REWARD`, dan `REWARD`
+tidak bisa diperpanjang.
+
+| Preset | Susunan | Total | Belajar bersih |
+| --- | --- | --- | --- |
+| Anti-Mager | 10m Belajar → 3m No HP → 5m Reward → 2m Transisi | 20 mnt | 10 mnt |
+| Harian | 30m Belajar → 5m No HP → 10m Reward → 2m Transisi | 47 mnt | 30 mnt |
+| Blok | 2× (30m Belajar → 7m No HP) → 15m Reward → 3m Transisi | 92 mnt | 60 mnt |
+
+Gamifikasi jangka panjang tanpa hukuman destruktif: EXP per fase, 10 tier
+rank permanen (Warrior–Mythical Immortal), season 90 hari, dan streak
+harian dengan bonus maksimal +30%.
+
+## Privasi: offline-first
+
+- Izin `INTERNET` **tidak dideklarasikan** — nol panggilan jaringan,
+  nol backend, nol iklan, nol akun di v1.0.
+- Semua data (log sesi, statistik, aturan aplikasi) tersimpan lokal di
+  perangkat (SQLDelight + DataStore).
+- Notifikasi yang ditahan hanya dihitung jumlahnya; isi pesan tidak
+  pernah dibaca atau disimpan.
+- Tidak ada `QUERY_ALL_PACKAGES`, accessibility service, atau device
+  admin. Izin special access (usage access, overlay, notification
+  access) bersifat opt-in bertahap dan masuk bersama fiturnya di
+  milestone M3.
+
+## Stack
+
+Kotlin · Jetpack Compose Material 3 · Hilt + KSP · SQLDelight ·
+DataStore Preferences · WorkManager · Gradle version catalog
+(`gradle/libs.versions.toml`). Single-module `:app`, package
+`com.shuuchuu.app`, minSdk 26, compile/targetSdk 36.
+
+Font Plus Jakarta Sans (SIL OFL 1.1, lihat `docs/licenses/`) dibundel
+sebagai static weight; aksara Jepang memakai fallback sistem.
+
+## Build & test
+
+Butuh JDK 21 dan Android SDK (compileSdk 36):
+
+```bash
+./gradlew assembleDebug testDebugUnitTest
+```
+
+APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+CI (GitHub Actions) menjalankan perintah yang sama pada setiap push dan
+pull request, lalu mengunggah APK debug sebagai artifact.
+
+## Status milestone
+
+- [x] **M0** — Setup repo, version catalog, Hilt/KSP, SQLDelight,
+  DataStore, WorkManager, design system (Sumi/Washi/OLED, tipografi
+  tabular, haptics per fase), layar standby placeholder.
+- [x] **M1** — Skema data 6 tabel + seed 3 preset, DataStore kontrak
+  penuh, state machine, timer engine anti-drift (dual anchor monotonic +
+  wall-clock, overtime cap, hard-timeout failsafe, recovery reboot),
+  kalkulator EXP/rank/streak/season, generator kode darurat, unit test.
+- [ ] **M2** — Vertical slice UI: navigasi, onboarding, sesi aktif,
+  layar kunci in-app + Emergency Exit. *(berikutnya)*
+- [ ] **M3** — Integrasi OS: foreground service, overlay, usage access,
+  notification listener, sensor flip phone, alarm & reboot recovery.
+- [ ] **M4** — Gamifikasi visual, statistik heatmap 365 hari, pengaturan.
+- [ ] **M5** — QA matriks penuh, uji OEM/OLED, hardening R8.
+- [ ] **M6** — Compliance Play Store, aset, closed test, rollout.
+
+Detail arsitektur dan catatan keputusan: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+dan [`docs/MILESTONE-STATUS.md`](docs/MILESTONE-STATUS.md).

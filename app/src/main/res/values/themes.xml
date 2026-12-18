@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Tema window dasar sebelum Compose mengambil alih. Latar Sumi (#12100E)
+      mencegah kilatan putih saat cold start; tema visual sesungguhnya ada di
+      core/designsystem (ShuuchuuTheme).
+    -->
+    <style name="Theme.Shuuchuu" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#12100E</item>
+        <item name="android:statusBarColor">#12100E</item>
+        <item name="android:navigationBarColor">#12100E</item>
+    </style>
+</resources>
