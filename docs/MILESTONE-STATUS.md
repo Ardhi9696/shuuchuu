@@ -56,7 +56,7 @@ implementasi yang diambil di M0/M1.
 - **Versi library** stabil terbaru yang terverifikasi dari metadata
   Maven, dipadukan dengan kombinasi yang sudah terbukti di proyek
   penulis: AGP 8.13.2, Kotlin 2.3.21, KSP 2.3.16, Compose BOM
-  2026.02.00, Hilt 2.61, androidx.hilt 1.4.0, WorkManager 2.12.0,
+  2026.02.00, Hilt 2.59.2 (2.61 mewajibkan AGP 9+, proyek masih AGP 8.13.2), androidx.hilt 1.4.0, WorkManager 2.12.0,
   SQLDelight 2.1.0, DataStore 1.1.2.
 - **Ikon launcher sementara** (lingkaran hanko vermilion vektor); ikon
   final adalah pekerjaan M6.
