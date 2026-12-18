@@ -86,7 +86,10 @@ object SleepScheduleCalculator {
                 preDurationMin = preDurationMin,
                 wakeTime = wakeTime,
             )
-            if (window.contains(now) || window.reminderAt.isAfter(now)) {
+            // Jendela pertama yang jam bangunnya belum lewat: mencakup
+            // sebelum pengingat, antara pengingat dan mulai kunci,
+            // dan di dalam kunci itu sendiri.
+            if (window.wakeAt.isAfter(now)) {
                 return window
             }
         }
