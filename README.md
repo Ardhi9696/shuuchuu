@@ -85,9 +85,16 @@ pull request, lalu mengunggah APK debug sebagai artifact.
   alarm Prepare Sleep terjadwal (H-15, prompt, snooze 1×), boot &
   timezone receiver, prominent disclosure izin. Tetap tanpa
   `INTERNET` dan `QUERY_ALL_PACKAGES`.
-- [ ] **M4** — Gamifikasi visual, statistik heatmap 365 hari, pengaturan.
-  *(berikutnya)*
-- [ ] **M5** — QA matriks penuh, uji OEM/OLED, hardening R8.
+- [x] **M4** — Gamifikasi visual & analitik: StatsScreen 4 tab
+  (Harian/Mingguan/Bulanan/Tahunan) dengan heatmap 365 hari 5 tingkat
+  yang bisa diketuk, rasio belajar vs screen time, linimasa sesi, top
+  aplikasi; Rank & Musim (10 tier, countdown season 90 hari, streak,
+  arsip season); RulesSettings lengkap (APP LIST 3 filter + pencarian,
+  auto-suggest blokir top 7 hari, impor Focus Mode `FLAG_SUSPENDED`,
+  editor preset kustom/bawaan batas BR-06, Hapus Semua Data konfirmasi
+  2 langkah); rollup screen time harian WorkManager + refresh
+  on-demand (BR-27), idempotent per hari.
+- [ ] **M5** — QA matriks penuh, uji OEM/OLED, hardening R8. *(berikutnya)*
 - [ ] **M6** — Compliance Play Store, aset, closed test, rollout.
 
 Detail arsitektur dan catatan keputusan: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)

@@ -20,8 +20,24 @@ import com.shuuchuu.app.domain.oslogic.PermissionKind
 import com.shuuchuu.app.domain.oslogic.PermissionStatus
 import com.shuuchuu.app.platform.alarm.SleepCoordinator
 import com.shuuchuu.app.platform.alarm.SleepPromptBus
+import com.shuuchuu.app.data.repository.DataWipeRepository
+import com.shuuchuu.app.data.repository.SeasonArchiveEntry
+import com.shuuchuu.app.data.repository.SessionLogEntry
+import com.shuuchuu.app.data.repository.StatsRepository
+import com.shuuchuu.app.domain.oslogic.AppRuleFlags
+import com.shuuchuu.app.domain.stats.AppCategory
+import com.shuuchuu.app.domain.stats.AppListLogic
+import com.shuuchuu.app.domain.stats.DaySummary
+import com.shuuchuu.app.platform.alarm.PrepareSleepScheduler
 import com.shuuchuu.app.platform.detector.FocusModeGateDetector
+import com.shuuchuu.app.platform.detector.InstalledApp
+import com.shuuchuu.app.platform.detector.InstalledAppsProvider
 import com.shuuchuu.app.platform.service.SessionServiceController
+import com.shuuchuu.app.platform.worker.DailyUsageRollupWorker
+import com.shuuchuu.app.platform.worker.UsageRollupCoordinator
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -56,6 +72,22 @@ data class ShuuchuuUiState(
     val gateDecision: GateDecision = GateDecision.ALLOW,
     val sleepPromptDeadlineEpochMs: Long? = null,
     val batteryOptimizationIgnored: Boolean = false,
+    // M4: statistik nyata dari DB (365 hari untuk heatmap + agregat).
+    val statsLoading: Boolean = false,
+    val summaries365: List<DaySummary> = emptyList(),
+    val todayLogs: List<SessionLogEntry> = emptyList(),
+    val topAppsToday: List<AppListLogic.UsageTotal> = emptyList(),
+    val topAppsMonth: List<AppListLogic.UsageTotal> = emptyList(),
+    val usageAccessGranted: Boolean = false,
+    // M4: rank & arsip season.
+    val seasonArchives: List<SeasonArchiveEntry> = emptyList(),
+    // M4: APP LIST + saran.
+    val rulesLoading: Boolean = false,
+    val installedApps: List<InstalledApp> = emptyList(),
+    val appRules: Map<String, AppRuleFlags> = emptyMap(),
+    val absoluteWhitelist: Set<String> = emptySet(),
+    val suggestedBlockApps: List<AppListLogic.UsageTotal> = emptyList(),
+    val suspendedSuggestions: List<InstalledApp> = emptyList(),
 ) {
     val onboardingCompleted: Boolean get() = preferences.onboardingCompleted
     val selectedPreset: Preset?
@@ -69,6 +101,11 @@ class ShuuchuuViewModel @Inject constructor(
     private val permissionChecker: PermissionChecker,
     private val focusModeGateDetector: FocusModeGateDetector,
     private val sleepCoordinator: SleepCoordinator,
+    private val statsRepository: StatsRepository,
+    private val dataWipeRepository: DataWipeRepository,
+    private val installedAppsProvider: InstalledAppsProvider,
+    private val usageRollupCoordinator: UsageRollupCoordinator,
+    private val prepareSleepScheduler: PrepareSleepScheduler,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
@@ -231,6 +268,282 @@ class ShuuchuuViewModel @Inject constructor(
     fun selectTab(tab: StandbyTab) {
         _uiState.update { it.copy(tab = tab) }
         refreshHomeData()
+        when (tab) {
+            StandbyTab.STATISTIK -> refreshStats()
+            StandbyTab.RANK -> refreshRank()
+            StandbyTab.ATURAN -> refreshRules()
+            StandbyTab.BERANDA -> Unit
+        }
+    }
+
+    // -- M4: statistik, rank, aturan -------------------------------------
+
+    /**
+     * Muat statistik nyata + refresh rollup on-demand (BR-27): hari ini
+     * dan hari tertinggal ditarik dari UsageEvents bila izin aktif;
+     * tanpa izin data DB apa adanya (degradasi jujur).
+     */
+    fun refreshStats() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(statsLoading = true) }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    usageRollupCoordinator.rollupPendingDays()
+                    usageRollupCoordinator.refreshDay(LocalDate.now())
+                    loadStatsState()
+                }
+            }.onSuccess { loaded ->
+                _uiState.update { loaded(it) }
+            }.onFailure { error ->
+                Log.e(TAG, "Memuat statistik gagal", error)
+                _uiState.update {
+                    it.copy(
+                        statsLoading = false,
+                        banner = "Statistik gagal dimuat: ${error.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun loadStatsState(): (ShuuchuuUiState) -> ShuuchuuUiState {
+        val today = LocalDate.now()
+        val summaries = statsRepository.summariesBetween(
+            today.minusDays(364), today,
+        )
+        val logs = statsRepository.sessionLogsOn(today)
+        val topToday = statsRepository.topUsedApps(today, today, limit = 5)
+        val topMonth = statsRepository.topUsedApps(
+            today.withDayOfMonth(1), today, limit = 5,
+        )
+        val usageGranted = usageRollupCoordinator.hasUsageAccess()
+        return { state ->
+            state.copy(
+                statsLoading = false,
+                summaries365 = summaries,
+                todayLogs = logs,
+                topAppsToday = topToday,
+                topAppsMonth = topMonth,
+                usageAccessGranted = usageGranted,
+            )
+        }
+    }
+
+    fun refreshRank() {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { statsRepository.seasonArchives() }
+            }.onSuccess { archives ->
+                _uiState.update {
+                    it.copy(
+                        seasonArchives = archives,
+                        seasonArchiveCount = archives.size,
+                    )
+                }
+            }.onFailure { error ->
+                Log.e(TAG, "Memuat arsip season gagal", error)
+            }
+        }
+    }
+
+    /** Muat APP LIST + aturan + saran blokir/impor Focus Mode. */
+    fun refreshRules() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(rulesLoading = true) }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    // Saran top 7 hari butuh rollup mutakhir lebih dulu.
+                    usageRollupCoordinator.rollupPendingDays()
+                    usageRollupCoordinator.refreshDay(LocalDate.now())
+                    val apps = installedAppsProvider.launcherApps()
+                    val rules = statsRepository.appRules()
+                    val whitelist = installedAppsProvider.absoluteWhitelist()
+                    val today = LocalDate.now()
+                    val top7 = statsRepository.topUsedApps(
+                        today.minusDays(6), today, limit = 20,
+                    )
+                    val labels = apps.associate { it.packageName to it.label }
+                    val suggestions = AppListLogic.autoSuggestBlock(
+                        topUsage = top7.map { usage ->
+                            usage.copy(
+                                appLabel = labels[usage.packageName]
+                                    ?: usage.appLabel,
+                            )
+                        },
+                        rules = rules,
+                        absoluteWhitelist = whitelist,
+                    )
+                    val suspended = AppListLogic.suspendedSuggestions(
+                        apps = apps,
+                        packageOf = { it.packageName },
+                        isSuspended = { it.isSuspended },
+                        rules = rules,
+                        absoluteWhitelist = whitelist,
+                    )
+                    RulesLoaded(apps, rules, whitelist, suggestions, suspended)
+                }
+            }.onSuccess { loaded ->
+                _uiState.update {
+                    it.copy(
+                        rulesLoading = false,
+                        installedApps = loaded.apps,
+                        appRules = loaded.rules,
+                        absoluteWhitelist = loaded.whitelist,
+                        suggestedBlockApps = loaded.suggestions,
+                        suspendedSuggestions = loaded.suspended,
+                    )
+                }
+            }.onFailure { error ->
+                Log.e(TAG, "Memuat daftar aplikasi gagal", error)
+                _uiState.update {
+                    it.copy(
+                        rulesLoading = false,
+                        banner = "Daftar aplikasi gagal dimuat: ${error.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    private data class RulesLoaded(
+        val apps: List<InstalledApp>,
+        val rules: Map<String, AppRuleFlags>,
+        val whitelist: Set<String>,
+        val suggestions: List<AppListLogic.UsageTotal>,
+        val suspended: List<InstalledApp>,
+    )
+
+    /** Ubah kategori satu aplikasi; whitelist mutlak tidak bisa diubah. */
+    fun setAppCategory(packageName: String, category: AppCategory) {
+        if (packageName in _uiState.value.absoluteWhitelist) {
+            _uiState.update {
+                it.copy(
+                    banner = "Aplikasi telepon/alarm sistem adalah " +
+                        "pengecualian mutlak dan tidak bisa diubah.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    statsRepository.setAppCategory(
+                        packageName, category, System.currentTimeMillis(),
+                    )
+                }
+            }.onSuccess { refreshRules() }
+                .onFailure { error ->
+                    Log.e(TAG, "Menyimpan kategori aplikasi gagal", error)
+                    _uiState.update {
+                        it.copy(banner = "Kategori gagal disimpan: ${error.message}")
+                    }
+                }
+        }
+    }
+
+    /** Impor semua aplikasi FLAG_SUSPENDED sebagai saran blokir. */
+    fun importSuspendedAsBlocked() {
+        val targets = _uiState.value.suspendedSuggestions
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val now = System.currentTimeMillis()
+                    targets.forEach { app ->
+                        statsRepository.setAppCategory(
+                            app.packageName, AppCategory.BLOCKED, now,
+                        )
+                    }
+                }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        banner = "${targets.size} aplikasi Focus Mode OS " +
+                            "diimpor ke daftar Diblokir.",
+                    )
+                }
+                refreshRules()
+            }.onFailure { error ->
+                Log.e(TAG, "Impor Focus Mode gagal", error)
+                _uiState.update {
+                    it.copy(banner = "Impor gagal: ${error.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Simpan preset editor (baru/ubah). [onResult] menerima pesan error
+     * validasi BR-06 atau null bila tersimpan, untuk ditampilkan inline.
+     */
+    fun savePreset(draft: Preset, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { statsRepository.savePreset(draft) }
+            }.onSuccess { saved ->
+                refreshHomeData()
+                _uiState.update { it.copy(selectedPresetId = saved.id) }
+                onResult(null)
+            }.onFailure { error ->
+                Log.w(TAG, "Menyimpan preset ditolak", error)
+                onResult(error.message ?: "Preset tidak sah")
+            }
+        }
+    }
+
+    fun deletePreset(preset: Preset) {
+        if (preset.isBuiltIn) return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    statsRepository.deleteCustomPreset(preset.id)
+                }
+            }.onSuccess {
+                refreshHomeData()
+                _uiState.update {
+                    it.copy(banner = "Preset kustom "${preset.name}" dihapus.")
+                }
+            }.onFailure { error ->
+                Log.e(TAG, "Menghapus preset gagal", error)
+                _uiState.update {
+                    it.copy(banner = "Preset gagal dihapus: ${error.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Hapus Semua Data (BR-29): batalkan service/alarm/work terjadwal,
+     * bersihkan 6 tabel + DataStore, lalu kembali ke onboarding bersih.
+     */
+    fun wipeAllData() {
+        viewModelScope.launch {
+            runCatching {
+                SessionServiceController.stop(appContext)
+                prepareSleepScheduler.cancelAll()
+                DailyUsageRollupWorker.cancel(appContext)
+                withContext(Dispatchers.IO) { dataWipeRepository.wipeAllData() }
+                preferencesStore.initializeDefaults(orchestrator.today().toString())
+            }.onSuccess {
+                _uiState.update {
+                    ShuuchuuUiState(
+                        loading = false,
+                        preferences = it.preferences.copy(
+                            onboardingCompleted = false,
+                        ),
+                        banner = "Semua data lokal sudah dihapus. " +
+                            "Kamu bisa mulai lagi dari awal kapan saja.",
+                    )
+                }
+                refreshHomeData()
+                refreshPermissions()
+            }.onFailure { error ->
+                Log.e(TAG, "Hapus semua data gagal", error)
+                _uiState.update {
+                    it.copy(banner = "Hapus data gagal: ${error.message}")
+                }
+            }
+        }
     }
 
     fun selectPreset(presetId: Long) {

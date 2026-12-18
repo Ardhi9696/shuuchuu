@@ -284,7 +284,15 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                         viewModel.selectTab(StandbyTab.ATURAN)
                     },
                 )
-                StandbyTab.STATISTIK -> StatsTab(state)
+                StandbyTab.STATISTIK -> StatsTab(
+                    state = state,
+                    onOpenPermissions = {
+                        viewModel.selectTab(StandbyTab.ATURAN)
+                    },
+                    onStartFirstSession = {
+                        viewModel.selectTab(StandbyTab.BERANDA)
+                    },
+                )
                 StandbyTab.RANK -> RankTab(state)
                 StandbyTab.ATURAN -> RulesTab(
                     state = state,
@@ -295,6 +303,11 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                     onRequestPermission = viewModel::requestPermission,
                     onSleepScheduleEnabled = viewModel::setSleepScheduleEnabled,
                     onUpdateSleepSchedule = viewModel::updateSleepSchedule,
+                    onSetAppCategory = viewModel::setAppCategory,
+                    onImportSuspended = viewModel::importSuspendedAsBlocked,
+                    onSavePreset = viewModel::savePreset,
+                    onDeletePreset = viewModel::deletePreset,
+                    onWipeAllData = viewModel::wipeAllData,
                 )
             }
         }

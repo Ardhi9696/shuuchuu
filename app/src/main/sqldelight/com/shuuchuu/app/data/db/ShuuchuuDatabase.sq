@@ -242,3 +242,33 @@ DELETE FROM season_archives;
 
 deleteCustomPresets:
 DELETE FROM presets WHERE is_built_in = 0;
+
+-- Query M4: statistik, rollup, editor preset
+
+getDailySummariesBetween:
+SELECT *
+FROM daily_summaries
+WHERE local_date >= :startDate AND local_date <= :endDate
+ORDER BY local_date ASC;
+
+getDailyAppUsageByDate:
+SELECT *
+FROM daily_app_usage
+WHERE local_date = :localDate
+ORDER BY foreground_ms DESC;
+
+getTopUsedAppsBetween:
+SELECT package_name, app_label, SUM(foreground_ms) AS total_foreground_ms
+FROM daily_app_usage
+WHERE local_date >= :startDate AND local_date <= :endDate
+GROUP BY package_name
+ORDER BY total_foreground_ms DESC
+LIMIT :limit;
+
+deleteDailyAppUsageByDate:
+DELETE FROM daily_app_usage WHERE local_date = :localDate;
+
+getPresetByName:
+SELECT *
+FROM presets
+WHERE name = :name;

@@ -130,14 +130,9 @@ object ShuuchuuHeatmap {
         Color(0xFF9E1F0C),
     )
 
-    /** Level heatmap dari total menit fokus satu hari. */
-    fun levelForFocusMinutes(focusMinutes: Int): Int = when {
-        focusMinutes <= 0 -> 0
-        focusMinutes < 30 -> 1
-        focusMinutes < 60 -> 2
-        focusMinutes < 120 -> 3
-        else -> 4
-    }
+    /** Level heatmap dari total menit fokus satu hari (Dok. 02). */
+    fun levelForFocusMinutes(focusMinutes: Int): Int =
+        com.shuuchuu.app.domain.stats.StatsLogic.heatmapLevel(focusMinutes)
 
     fun colorFor(focusMinutes: Int, darkTheme: Boolean): Color =
         (if (darkTheme) dark else light)[levelForFocusMinutes(focusMinutes)]

@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import com.shuuchuu.app.data.prefs.SessionPreferencesDataStore
 import com.shuuchuu.app.platform.alarm.PrepareSleepScheduler
 import com.shuuchuu.app.platform.service.ShuuchuuNotifications
+import com.shuuchuu.app.platform.worker.DailyUsageRollupWorker
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +42,8 @@ class ShuuchuuApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         ShuuchuuNotifications.ensureChannels(this)
+        // Rollup screen time harian (BR-27); KEEP = idempotent.
+        DailyUsageRollupWorker.schedule(this)
         CoroutineScope(Dispatchers.Default).launch {
             runCatching {
                 val prefs = preferencesStore.preferences.first()

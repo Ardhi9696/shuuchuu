@@ -1,7 +1,7 @@
 # Status Milestone
 
 Catatan jujur apa yang sudah dan belum dikerjakan, beserta keputusan
-implementasi yang diambil di M0–M3.
+implementasi yang diambil di M0–M4.
 
 ## Selesai
 
@@ -115,6 +115,51 @@ implementasi yang diambil di M0–M3.
   test penjaga manifest melarang izin terlarang v1.0 dan mengaudit
   listener bebas akses konten notifikasi.
 
+### M4 — Gamifikasi visual, statistik & RulesSettings lengkap
+- `DailyUsageRollupWorker` WorkManager periodik 24 jam (flex 6 jam,
+  unique KEEP, dijadwalkan saat aplikasi start) + refresh on-demand
+  saat tab Statistik/Aturan dibuka (BR-27). Screen time dihitung dari
+  pasangan event UsageEvents RESUMED/PAUSED per hari kalender lokal,
+  mengejar hari tertinggal maks 14 hari, diterapkan idempotent per
+  hari (baris hari itu diganti utuh dalam satu transaksi,
+  `standby_screen_ms` diselaraskan tanpa mengubah kolom lain),
+  `last_usage_rollup_date` ter-update. Tanpa izin usage access tidak
+  ada angka karangan: worker selesai tanpa menulis dan UI menampilkan
+  degradasi jujur + tombol Periksa Izin.
+- StatsScreen 4 tab dari data DB nyata: Harian (fokus vs target,
+  banner soft-cap 240 menit BR-25, rasio belajar vs screen time,
+  linimasa sesi per blok, top aplikasi hari ini), Mingguan (7 hari),
+  Bulanan (bulan kalender berjalan + top aplikasi bulan ini) dengan
+  grafik batang harian, Tahunan heatmap 365 hari Canvas 53×7 skala
+  Level 0–4 persis Dok. 02 (0 / 1–29 / 30–59 / 60–119 / ≥120 menit),
+  sel bisa diketuk untuk tanggal + menit, legenda, empty state
+  microcopy Dok. 05.
+- RankSeasonScreen penuh: kartu tier aktif + progress EXP ke tier
+  berikut, tangga 10 rank (aktif ditandai, tercapai ✓, terkunci
+  redup), countdown season 90 hari (hari ke-x, sisa hari, tanggal
+  berakhir), streak + bonus %, arsip `season_archives` atau empty
+  state Dok. 05. Rank tidak pernah turun.
+- RulesSettingsScreen penuh (LazyColumn): APP LIST dari
+  `InstalledAppsProvider` + `app_rules` dengan 3 filter kategori
+  (Diblokir / Notifikasi ditahan / Pengecualian) + Semua + pencarian,
+  ubah kategori per aplikasi tersimpan eksklusif, whitelist mutlak
+  telepon/alarm tidak bisa diubah; auto-suggest blokir top pemakaian
+  7 hari; impor aplikasi `FLAG_SUSPENDED` Focus Mode OS sebagai
+  Diblokir; editor preset (ubah durasi 3 bawaan, nama bawaan tetap;
+  buat/hapus preset kustom, validasi BR-06 + nama unik inline, pratinjau
+  EXP dari calculator, preset kustom muncul di Beranda dan bisa
+  dipakai sesi penuh); jadwal Prepare Sleep, toggle tema/penguncian,
+  status izin + periksa; Hapus Semua Data konfirmasi 2 langkah warna
+  Kurenai + ikon peringatan (BR-29) membersihkan 6 tabel (preset
+  kustom terhapus, durasi bawaan kembali seed) + DataStore, membatalkan
+  service/alarm tidur/rollup terjadwal, kembali ke onboarding.
+- Logic murni baru di `domain/stats` (agregasi mingguan/bulanan/365,
+  level heatmap, rasio belajar, countdown season, kategori/filter app
+  list, auto-suggest, saran suspended, validasi editor preset,
+  sanitasi + durasi foreground rollup, hari rollup tertinggal) dengan
+  unit test JVM, ditambah test in-memory rollup idempotent, CRUD
+  preset, kategori aplikasi, dan wipe 6 tabel + DataStore.
+
 ## Keputusan yang dicatat
 
 - **Manifest bertahap.** M0–M2 hanya `VIBRATE` + `<queries>`; M3
@@ -139,6 +184,18 @@ implementasi yang diambil di M0–M3.
   COOLDOWN tidak dipotong jadwal tidur; evaluasi diulang setelah
   blok selesai.
 - **Rollup WorkManager harian adalah M4** (Dok. 08), bukan M3.
+- **Screen time = total foreground di luar Shuuchuu.** Rollup tidak
+  memisahkan menit di dalam sesi kunci secara presisi per menit;
+  rasio belajar memakai total foreground tercatat hari itu sebagai
+  pembanding screen time STANDBY. Aplikasi yang sudah foreground
+  sebelum tengah malam baru terhitung sejak event resume berikutnya.
+- **Kategori aplikasi eksklusif di UI M4.** Satu aplikasi satu
+  kategori (Diblokir / Notifikasi ditahan / Pengecualian / Netral);
+  flag DB tetap tiga boolean dan pengecualian menang atas blokir/mute
+  pada keputusan overlay/notifikasi.
+- **Nama preset bawaan tidak bisa diganti** di editor (durasi bebas);
+  preset kustom bebas nama unik + hapus. Siklus per blok editor
+  dibatasi 1–4× agar total blok tetap masuk akal.
 - **`allowBackup = false`** untuk saat ini (data lokal sensitif
   perilaku); ditinjau ulang sebelum rilis M6.
 - **Wipe data** dipecah per tabel dalam satu transaksi repository,
@@ -175,12 +232,11 @@ implementasi yang diambil di M0–M3.
   final adalah pekerjaan M6.
 - **R8/minify release belum aktif**; hardening adalah pekerjaan M5.
 
-## Belum dikerjakan (bukan bagian M0–M3)
+## Belum dikerjakan (bukan bagian M0–M4)
 
-- **M4 berikutnya:** gamifikasi visual, statistik heatmap 365 hari,
-  daftar aplikasi 3 filter + auto-suggest, editor preset, rollup
-  WorkManager harian, hapus semua data.
-- M5 QA perangkat, M6 compliance Play Store.
+- **M5 berikutnya:** QA matriks penuh Dok. 06, uji OEM/OLED/API 26,
+  hardening R8.
+- M6 compliance Play Store, aset, closed test, rollout.
 
 ## Belum terverifikasi
 
@@ -194,3 +250,6 @@ implementasi yang diambil di M0–M3.
   `FLAG_SUSPENDED` per ROM, dan audit Logcat bebas isi notifikasi
   (TC-PV-01) belum diuji di perangkat.
 - Perilaku getar, font fallback kanji, dan kontras di layar OLED nyata.
+- M4 di perangkat fisik: kemulusan heatmap 365 hari + ketuk sel,
+  akurasi screen time UsageEvents per OEM, daftar aplikasi besar di
+  APP LIST, dan rollup WorkManager saat perangkat lama tidak dibuka.
