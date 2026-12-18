@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +17,9 @@ import com.shuuchuu.app.domain.engine.StreakCalculator
 import com.shuuchuu.app.domain.model.RankTier
 import com.shuuchuu.app.domain.stats.StatsLogic
 import com.shuuchuu.app.ui.ShuuchuuUiState
+import com.shuuchuu.app.domain.format.formatThousands
 import com.shuuchuu.app.ui.components.ShuuchuuCard
+import com.shuuchuu.app.ui.components.ShuuchuuProgressBar
 import java.time.LocalDate
 
 /**
@@ -48,26 +49,23 @@ fun RankTab(state: ShuuchuuUiState) {
                 color = MaterialTheme.colorScheme.tertiary,
             )
             Text(
-                text = "Akumulasi EXP: ${formatExp(prefs.allTimeExp)} EXP",
+                text = "Akumulasi EXP: ${formatThousands(prefs.allTimeExp)} EXP",
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (next != null) {
                 val span = (next.thresholdExp - rank.thresholdExp).toFloat()
-                LinearProgressIndicator(
-                    progress = {
-                        if (span <= 0f) {
-                            1f
-                        } else {
-                            ((prefs.allTimeExp - rank.thresholdExp).toFloat() / span)
-                                .coerceIn(0f, 1f)
-                        }
+                ShuuchuuProgressBar(
+                    progress = if (span <= 0f) {
+                        1f
+                    } else {
+                        ((prefs.allTimeExp - rank.thresholdExp).toFloat() / span)
+                            .coerceIn(0f, 1f)
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = "Progres menuju rank berikutnya" },
+                    fillColor = MaterialTheme.colorScheme.tertiary,
+                    contentDescription = "Progres menuju rank berikutnya",
                 )
                 Text(
-                    text = "${formatExp(next.thresholdExp - prefs.allTimeExp)} EXP " +
+                    text = "${formatThousands(next.thresholdExp - prefs.allTimeExp)} EXP " +
                         "lagi menuju ${next.displayName}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -101,18 +99,15 @@ fun RankTab(state: ShuuchuuUiState) {
             Text("MUSIM BERJALAN", style = MaterialTheme.typography.labelSmall)
             Text(
                 text = "Season ${prefs.currentSeasonId} · EXP musim: " +
-                    "${formatExp(prefs.seasonExp)} EXP",
+                    "${formatThousands(prefs.seasonExp)} EXP",
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (countdown != null && seasonStart != null) {
-                LinearProgressIndicator(
-                    progress = {
-                        (countdown.daysElapsed.toFloat() /
-                            StatsLogic.SEASON_LENGTH_DAYS.toFloat()).coerceIn(0f, 1f)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = "Progres musim berjalan" },
+                ShuuchuuProgressBar(
+                    progress = (countdown.daysElapsed.toFloat() /
+                        StatsLogic.SEASON_LENGTH_DAYS.toFloat()).coerceIn(0f, 1f),
+                    fillColor = MaterialTheme.colorScheme.secondary,
+                    contentDescription = "Progres musim berjalan",
                 )
                 Text(
                     text = "Hari ke-${countdown.daysElapsed + 1} dari 90 · " +
@@ -182,7 +177,7 @@ fun RankTab(state: ShuuchuuUiState) {
                         }
                         Text(
                             text = "Puncak ${peakRankName(archive.peakRank)} · " +
-                                "${formatExp(archive.totalExp)} EXP",
+                                "${formatThousands(archive.totalExp)} EXP",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.tertiary,
                         )
@@ -226,7 +221,7 @@ private fun RankTierRow(tier: RankTier, isCurrent: Boolean, isAchieved: Boolean)
             color = nameColor,
         )
         Text(
-            text = "${formatExp(tier.thresholdExp)} EXP",
+            text = "${formatThousands(tier.thresholdExp)} EXP",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -235,7 +230,3 @@ private fun RankTierRow(tier: RankTier, isCurrent: Boolean, isAchieved: Boolean)
 
 private fun peakRankName(stored: String): String =
     RankTier.entries.firstOrNull { it.name == stored }?.displayName ?: stored
-
-/** Format EXP dengan pemisah ribuan titik (id-ID). */
-internal fun formatExp(exp: Long): String =
-    "%,d".format(java.util.Locale("id", "ID"), exp)

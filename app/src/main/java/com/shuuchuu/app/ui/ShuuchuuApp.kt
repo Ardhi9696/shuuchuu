@@ -16,7 +16,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,12 +25,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
 import com.shuuchuu.app.domain.model.ShuuchuuMode
 import com.shuuchuu.app.ui.active.ActiveSessionScreen
 import com.shuuchuu.app.ui.home.StandbyHomeScreen
+import com.shuuchuu.app.domain.format.formatThousands
+import com.shuuchuu.app.ui.components.ShuuchuuSwitch
 import com.shuuchuu.app.ui.home.cycleSummary
 import com.shuuchuu.app.ui.home.presetBaseExp
 import com.shuuchuu.app.ui.lock.LockOverlayScreen
@@ -215,7 +218,7 @@ fun ShuuchuuApp(viewModel: ShuuchuuViewModel) {
                         Arrangement.spacedBy(ShuuchuuSpacing.sm),
                 ) {
                     Text(
-                        text = "${result.presetName} · +${result.expEarned} EXP",
+                        text = "${result.presetName} · +${formatThousands(result.expEarned)} EXP",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     if (result.focusMinutes > 0) {
@@ -260,12 +263,25 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                         icon = {
                             Text(
                                 text = glyph,
+                                fontSize = 20.sp,
                                 modifier = Modifier.semantics {
                                     contentDescription = "Tab $label"
                                 },
                             )
                         },
                         label = { Text(label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor =
+                                MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor =
+                                MaterialTheme.colorScheme.onBackground,
+                            indicatorColor =
+                                MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor =
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor =
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                     )
                 }
             }
@@ -331,7 +347,7 @@ private fun PreCommitmentDialog(
                 Text(
                     text = "Total durasi: ${preset.totalBlockMinutes} menit " +
                         "(${preset.cyclesPerBlock} siklus) · " +
-                        "+${presetBaseExp(preset)} EXP dasar",
+                        "+${formatThousands(presetBaseExp(preset))} EXP dasar",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
@@ -417,10 +433,10 @@ private fun PreCommitmentToggle(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        Switch(
+        ShuuchuuSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            modifier = Modifier.semantics { contentDescription = label },
+            contentDescription = label,
         )
     }
 }

@@ -4,7 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,10 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,7 +39,9 @@ import com.shuuchuu.app.domain.engine.StreakCalculator
 import com.shuuchuu.app.domain.model.Preset
 import com.shuuchuu.app.domain.stats.StatsLogic
 import com.shuuchuu.app.ui.ShuuchuuUiState
+import com.shuuchuu.app.domain.format.formatThousands
 import com.shuuchuu.app.ui.components.ShuuchuuCard
+import com.shuuchuu.app.ui.components.ShuuchuuProgressBar
 
 /** EXP dasar satu blok bersih (streak 0) untuk label kartu preset. */
 fun presetBaseExp(preset: Preset): Int {
@@ -127,9 +132,13 @@ fun StandbyHomeScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Tidur %02d:%02d".format(
-                        prefs.sleepBedtimeHour, prefs.sleepBedtimeMinute,
-                    ),
+                    text = if (prefs.sleepScheduleEnabled) {
+                        "Tidur %02d:%02d".format(
+                            prefs.sleepBedtimeHour, prefs.sleepBedtimeMinute,
+                        )
+                    } else {
+                        "Tidur nonaktif"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -187,20 +196,17 @@ fun StandbyHomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { rankProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics {
-                            contentDescription = "Progres rank ${rank.displayName}"
-                        },
+                ShuuchuuProgressBar(
+                    progress = rankProgress,
+                    fillColor = MaterialTheme.colorScheme.tertiary,
+                    contentDescription = "Progres rank ${rank.displayName}",
                 )
                 Text(
                     text = if (nextRank == null) {
-                        "${prefs.allTimeExp} EXP · tingkat tertinggi"
+                        "${formatThousands(prefs.allTimeExp)} EXP · tingkat tertinggi"
                     } else {
-                        "${prefs.allTimeExp} EXP · " +
-                            "${nextRank.thresholdExp - prefs.allTimeExp} EXP lagi " +
+                        ${formatThousands(prefs.allTimeExp)} EXP · " +
+                            "${formatThousands(nextRank.thresholdExp - prefs.allTimeExp)} EXP lagi " +
                             "menuju ${nextRank.displayName}"
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -210,7 +216,7 @@ fun StandbyHomeScreen(
                     text = "Target hari ini: ${state.todayFocusMin} / " +
                         "${prefs.dailyFocusTargetMin} menit · " +
                         "${state.todayCompletedBlocks} blok selesai · " +
-                        "+${state.todayEarnedExp} EXP hari ini",
+                        "+${formatThousands(state.todayEarnedExp)} EXP hari ini",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -260,6 +266,7 @@ fun StandbyHomeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PresetSelectableCard(
     preset: Preset,
@@ -292,39 +299,89 @@ private fun PresetSelectableCard(
             },
         ),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(ShuuchuuSpacing.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.sm),
         ) {
-            RadioButton(selected = selected, onClick = onClick)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.xs),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.md),
             ) {
+                // Indikator radio ringkas (bukan RadioButton besar).
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .background(
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            shape = MaterialTheme.shapes.extraLarge,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.onPrimary,
+                                    MaterialTheme.shapes.extraLarge,
+                                ),
+                        )
+                    }
+                }
                 Text(
                     text = preset.name,
                     style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = cycleSummary(preset),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "Total ${preset.totalBlockMinutes} mnt · belajar " +
-                        "bersih ${preset.totalFocusMinutes} mnt",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "+${formatThousands(presetBaseExp(preset))} EXP",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
             }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.xs),
+            ) {
+                phaseChips(preset).forEach { chip ->
+                    Text(
+                        text = chip,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.shapes.small,
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
             Text(
-                text = "+${presetBaseExp(preset)} EXP",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.tertiary,
+                text = "Total ${preset.totalBlockMinutes}\u00A0mnt · belajar " +
+                    "bersih ${preset.totalFocusMinutes}\u00A0mnt",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
             )
         }
     }
+}
+
+/** Chip fase preset: "10m Belajar", "3m No HP", dst. */
+fun phaseChips(preset: Preset): List<String> = buildList {
+    if (preset.cyclesPerBlock > 1) {
+        add("${preset.cyclesPerBlock}× siklus")
+    }
+    add("${preset.focusMin}m Belajar")
+    add("${preset.restMin}m No HP")
+    add("${preset.rewardMin}m Reward")
+    add("${preset.cooldownMin}m Transisi")
 }
 
 fun cycleSummary(preset: Preset): String {

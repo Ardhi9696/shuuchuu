@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
+import com.shuuchuu.app.core.designsystem.shuuchuu
 import com.shuuchuu.app.core.permission.PermissionIntents
 import com.shuuchuu.app.domain.oslogic.PermissionKind
 import com.shuuchuu.app.domain.oslogic.PermissionStatus
@@ -214,9 +215,9 @@ fun PermissionStatusRow(
         }
         if (granted) {
             Text(
-                text = "Aktif",
+                text = "✓ Aktif",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.shuuchuu.success,
                 modifier = Modifier.semantics {
                     contentDescription = "${permissionLabel(kind)} aktif"
                 },

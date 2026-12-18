@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,7 +48,11 @@ import com.shuuchuu.app.domain.stats.DaySummary
 import com.shuuchuu.app.domain.stats.RangeAggregate
 import com.shuuchuu.app.domain.stats.StatsLogic
 import com.shuuchuu.app.ui.ShuuchuuUiState
+import com.shuuchuu.app.domain.format.formatThousands
 import com.shuuchuu.app.ui.components.ShuuchuuCard
+import com.shuuchuu.app.ui.components.ShuuchuuProgressBar
+import com.shuuchuu.app.ui.components.ShuuchuuRatioBar
+import com.shuuchuu.app.ui.components.shuuchuuChipColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -86,6 +89,7 @@ fun StatsTab(
                     selected = period == entry,
                     onClick = { period = entry },
                     label = { Text(entry.label) },
+                    colors = shuuchuuChipColors(),
                     modifier = Modifier.semantics {
                         contentDescription = "Statistik ${entry.label}"
                     },
@@ -167,22 +171,19 @@ private fun DailyStats(
                 "${prefs.dailyFocusTargetMin} menit",
             style = MaterialTheme.typography.bodyMedium,
         )
-        LinearProgressIndicator(
-            progress = {
-                if (prefs.dailyFocusTargetMin <= 0) {
-                    0f
-                } else {
-                    (state.todayFocusMin.toFloat() /
-                        prefs.dailyFocusTargetMin.toFloat()).coerceIn(0f, 1f)
-                }
+        ShuuchuuProgressBar(
+            progress = if (prefs.dailyFocusTargetMin <= 0) {
+                0f
+            } else {
+                (state.todayFocusMin.toFloat() /
+                    prefs.dailyFocusTargetMin.toFloat()).coerceIn(0f, 1f)
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = "Progres target fokus hari ini" },
+            fillColor = MaterialTheme.colorScheme.primary,
+            contentDescription = "Progres target fokus hari ini",
         )
         Text(
             text = "Blok selesai: ${state.todayCompletedBlocks} · " +
-                "EXP hari ini: +${state.todayEarnedExp} · " +
+                "EXP hari ini: +${formatThousands(state.todayEarnedExp)} · " +
                 "Notifikasi tertahan: ${todaySummary?.blockedNotifTotal ?: 0}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -213,13 +214,9 @@ private fun DailyStats(
                         "(${formatDurationMs(standbyMs)})",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                LinearProgressIndicator(
-                    progress = { ratio / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics {
-                            contentDescription = "Rasio belajar $ratio persen"
-                        },
+                ShuuchuuRatioBar(
+                    learnFraction = ratio / 100f,
+                    contentDescription = "Rasio belajar $ratio persen",
                 )
             }
         }
@@ -268,7 +265,8 @@ private fun groupLogsByBlock(logs: List<SessionLogEntry>): List<BlockTimeline> =
             blockLogs.any { it.mode == "PREPARE_SLEEP" } ->
                 if (blockLogs.all { it.wasClean }) "Malam bersih" else "Tidur"
             blockLogs.any { it.mode == "COOLDOWN" } -> "Bersih"
-            blockLogs.all { it.mode == "FOCUS" && !it.wasClean } -> "Batal"
+            blockLogs.all { it.mode == "FOCUS" && !it.wasClean } ->
+                "Berhenti lebih awal"
             else -> "Berlangsung/parsial"
         }
         BlockTimeline(
@@ -294,7 +292,7 @@ private fun TimelineRow(block: BlockTimeline, presetNames: Map<Long, String>) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = "${block.totalActualSec / 60} menit · +${block.earnedExp} EXP",
+                text = "${block.totalActualSec / 60} menit · +${formatThousands(block.earnedExp)} EXP",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -323,7 +321,7 @@ private fun RangeStats(
         )
         Text(
             text = "Blok selesai ${aggregate.totalBlocks} · " +
-                "EXP +${aggregate.totalExp} · hari aktif ${aggregate.activeDays}" +
+                "EXP +${formatThousands(aggregate.totalExp)} · hari aktif ${aggregate.activeDays}" +
                 (aggregate.bestDay?.let { best ->
                     " · terbaik ${formatDateShort(best.date)} (${best.focusMin} mnt)"
                 } ?: ""),
@@ -467,7 +465,7 @@ private fun YearlyHeatmap(
         Text("HEATMAP 365 HARI", style = MaterialTheme.typography.labelSmall)
         Text(
             text = "Total ${aggregate.totalFocusMin} menit fokus · " +
-                "${aggregate.activeDays} hari aktif · +${aggregate.totalExp} EXP " +
+                "${aggregate.activeDays} hari aktif · +${formatThousands(aggregate.totalExp)} EXP " +
                 "dalam 365 hari terakhir.",
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -534,7 +532,7 @@ private fun YearlyHeatmap(
         Text(
             text = selected?.let { day ->
                 "${formatDateLong(day.date)} · ${day.focusMin} menit fokus · " +
-                    "${day.completedBlocks} blok · +${day.earnedExp} EXP"
+                    "${day.completedBlocks} blok · +${formatThousands(day.earnedExp)} EXP"
             } ?: "Ketuk satu sel untuk melihat tanggal dan menit fokusnya.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

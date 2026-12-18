@@ -312,10 +312,15 @@ class ShuuchuuViewModel @Inject constructor(
             today.minusDays(364), today,
         )
         val logs = statsRepository.sessionLogsOn(today)
-        val topToday = statsRepository.topUsedApps(today, today, limit = 5)
+        // Launcher/home bukan "aplikasi yang diakses" — keluarkan dari
+        // daftar teratas agar statistiknya bermakna.
+        val launcherPkgs = installedAppsProvider.launcherPackages() +
+            "com.android.systemui"
+        val topToday = statsRepository.topUsedApps(today, today, limit = 10)
+            .filter { it.packageName !in launcherPkgs }.take(5)
         val topMonth = statsRepository.topUsedApps(
-            today.withDayOfMonth(1), today, limit = 5,
-        )
+            today.withDayOfMonth(1), today, limit = 10,
+        ).filter { it.packageName !in launcherPkgs }.take(5)
         val usageGranted = usageRollupCoordinator.hasUsageAccess()
         return { state ->
             state.copy(
@@ -372,6 +377,12 @@ class ShuuchuuViewModel @Inject constructor(
                         },
                         rules = rules,
                         absoluteWhitelist = whitelist,
+                        excludedPackages =
+                            installedAppsProvider.launcherPackages() +
+                                setOf(
+                                    "com.android.systemui",
+                                    "com.shuuchuu.app",
+                                ),
                     )
                     val suspended = AppListLogic.suspendedSuggestions(
                         apps = apps,

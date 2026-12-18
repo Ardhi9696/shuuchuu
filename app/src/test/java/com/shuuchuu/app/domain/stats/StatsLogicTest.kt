@@ -163,6 +163,26 @@ class StatsLogicTest {
     }
 
     @Test
+    fun autoSuggestBuangLauncherDanSistem() {
+        // Temuan perangkat 2026-12-18: POCO Launcher disarankan diblokir.
+        val usage = listOf(
+            AppListLogic.UsageTotal("com.miui.home", "POCO Launcher", 900_000L),
+            AppListLogic.UsageTotal("com.android.systemui", "SystemUI", 800_000L),
+            AppListLogic.UsageTotal("com.shuuchuu.app", "Shuuchuu", 700_000L),
+            AppListLogic.UsageTotal("com.facebook.katana", "Facebook", 600_000L),
+        )
+        val suggestions = AppListLogic.autoSuggestBlock(
+            topUsage = usage,
+            rules = emptyMap(),
+            absoluteWhitelist = emptySet(),
+            excludedPackages = setOf(
+                "com.miui.home", "com.android.systemui", "com.shuuchuu.app",
+            ),
+        )
+        assertEquals(listOf("com.facebook.katana"), suggestions.map { it.packageName })
+    }
+
+    @Test
     fun saranImporFlagSuspended() {
         data class FakeApp(val pkg: String, val suspended: Boolean)
         val apps = listOf(

@@ -2,9 +2,10 @@ package com.shuuchuu.app.ui.standby
 
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,7 +50,11 @@ import com.shuuchuu.app.domain.stats.AppCategory
 import com.shuuchuu.app.domain.stats.AppListLogic
 import com.shuuchuu.app.platform.detector.InstalledApp
 import com.shuuchuu.app.ui.ShuuchuuUiState
+import com.shuuchuu.app.core.designsystem.shuuchuu
+import com.shuuchuu.app.domain.format.formatThousands
 import com.shuuchuu.app.ui.components.ChoiceChips
+import com.shuuchuu.app.ui.components.ShuuchuuSwitch
+import com.shuuchuu.app.ui.components.shuuchuuChipColors
 import com.shuuchuu.app.ui.components.ShuuchuuCard
 import com.shuuchuu.app.ui.home.cycleSummary
 import com.shuuchuu.app.ui.home.presetBaseExp
@@ -220,13 +224,16 @@ fun RulesTab(
                                 )
                                 Text(
                                     text = "${cycleSummary(preset)} · " +
-                                        "+${presetBaseExp(preset)} EXP",
+                                        "+${formatThousands(presetBaseExp(preset))} EXP",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             TextButton(
                                 onClick = { editingPreset = preset },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.secondary,
+                                ),
                                 modifier = Modifier.semantics {
                                     contentDescription = "Ubah preset ${preset.name}"
                                 },
@@ -641,14 +648,16 @@ private fun AppListHeaderCard(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.xs),
         ) {
             FilterChip(
                 selected = filter == null,
                 onClick = { onFilter(null) },
                 label = { Text("Semua") },
+                colors = shuuchuuChipColors(),
             )
             listOf(
                 AppCategory.BLOCKED,
@@ -659,6 +668,7 @@ private fun AppListHeaderCard(
                     selected = filter == category,
                     onClick = { onFilter(category) },
                     label = { Text(category.label) },
+                    colors = shuuchuuChipColors(),
                     modifier = Modifier.semantics {
                         contentDescription = "Filter aplikasi ${category.label}"
                     },
@@ -697,19 +707,30 @@ private fun AppRuleRow(
                     category.label
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.tertiary,
+                color = when {
+                    isAbsoluteWhitelist -> MaterialTheme.shuuchuu.success
+                    category == AppCategory.BLOCKED ->
+                        MaterialTheme.colorScheme.primary
+                    category == AppCategory.NOTIF_MUTED ->
+                        MaterialTheme.colorScheme.secondary
+                    category == AppCategory.ALWAYS_ALLOWED ->
+                        MaterialTheme.shuuchuu.success
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
         if (!isAbsoluteWhitelist) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.xs),
             ) {
                 AppCategory.entries.forEach { entry ->
                     FilterChip(
                         selected = category == entry,
                         onClick = { onSetCategory(entry) },
                         label = { Text(entry.label) },
+                        colors = shuuchuuChipColors(),
                         modifier = Modifier.semantics {
                             contentDescription =
                                 "Setel ${app.label} sebagai ${entry.label}"
@@ -812,7 +833,7 @@ private fun PresetEditorDialog(
                 Text(
                     text = "${cycleSummary(draft)} · total " +
                         "${draft.totalBlockMinutes} menit · " +
-                        "+${presetBaseExp(draft)} EXP dasar",
+                        "+${formatThousands(presetBaseExp(draft))} EXP dasar",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -959,10 +980,10 @@ private fun ToggleRow(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        Switch(
+        ShuuchuuSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            modifier = Modifier.semantics { contentDescription = label },
+            contentDescription = label,
         )
     }
 }

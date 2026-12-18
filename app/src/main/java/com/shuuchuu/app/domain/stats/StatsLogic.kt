@@ -190,9 +190,13 @@ object AppListLogic {
         rules: Map<String, AppRuleFlags>,
         absoluteWhitelist: Set<String>,
         limit: Int = 7,
+        excludedPackages: Set<String> = emptySet(),
     ): List<UsageTotal> = topUsage
         .filter { it.foregroundMs > 0 }
         .filter { it.packageName !in absoluteWhitelist }
+        // Launcher/home, SystemUI, dan Shuuchuu sendiri tidak masuk akal
+        // disarankan untuk diblokir.
+        .filter { it.packageName !in excludedPackages }
         .filter {
             val category = categoryOf(rules[it.packageName])
             category != AppCategory.BLOCKED && category != AppCategory.ALWAYS_ALLOWED

@@ -74,8 +74,12 @@ val ShuuchuuDarkScheme: ColorScheme = darkColorScheme(
     onPrimaryContainer = ShuuchuuPalette.SumiOnPrimaryContainer,
     secondary = ShuuchuuPalette.IndigoDark,
     onSecondary = Color(0xFF0F2130),
+    secondaryContainer = Color(0xFF24384A),
+    onSecondaryContainer = Color(0xFFD3E4F2),
     tertiary = ShuuchuuPalette.KinDark,
     onTertiary = Color(0xFF291B00),
+    tertiaryContainer = Color(0xFF4A3608),
+    onTertiaryContainer = Color(0xFFF6E0AE),
     background = ShuuchuuPalette.SumiBg,
     onBackground = ShuuchuuPalette.WashiText,
     surface = ShuuchuuPalette.SumiCard,
@@ -86,6 +90,20 @@ val ShuuchuuDarkScheme: ColorScheme = darkColorScheme(
     outlineVariant = ShuuchuuPalette.SumiOutlineVariant,
     error = ShuuchuuPalette.CrimsonDark,
     onError = Color(0xFF3D0011),
+    errorContainer = Color(0xFF5C1A26),
+    onErrorContainer = Color(0xFFFFD9DE),
+    surfaceDim = ShuuchuuPalette.SumiBg,
+    surfaceBright = Color(0xFF2E2924),
+    surfaceContainerLowest = Color(0xFF0D0B0A),
+    surfaceContainerLow = Color(0xFF171411),
+    surfaceContainer = ShuuchuuPalette.SumiCard,
+    surfaceContainerHigh = Color(0xFF221E1A),
+    surfaceContainerHighest = ShuuchuuPalette.SumiVariant,
+    surfaceTint = ShuuchuuPalette.ShuIroSoft,
+    inverseSurface = ShuuchuuPalette.WashiText,
+    inverseOnSurface = Color(0xFF2B2622),
+    inversePrimary = ShuuchuuPalette.ShuIroDeep,
+    scrim = Color(0xFF000000),
 )
 
 /** Skema terang Washi. */
@@ -96,8 +114,12 @@ val ShuuchuuLightScheme: ColorScheme = lightColorScheme(
     onPrimaryContainer = ShuuchuuPalette.WashiOnPrimaryContainer,
     secondary = ShuuchuuPalette.IndigoLight,
     onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE3EAF0),
+    onSecondaryContainer = Color(0xFF22394D),
     tertiary = ShuuchuuPalette.KinLight,
     onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFF6E8C8),
+    onTertiaryContainer = Color(0xFF5C3F06),
     background = ShuuchuuPalette.WashiBg,
     onBackground = ShuuchuuPalette.SumiText,
     surface = ShuuchuuPalette.WashiCard,
@@ -108,6 +130,48 @@ val ShuuchuuLightScheme: ColorScheme = lightColorScheme(
     outlineVariant = ShuuchuuPalette.WashiOutlineVariant,
     error = ShuuchuuPalette.CrimsonLight,
     onError = Color.White,
+    errorContainer = Color(0xFFF9DEE2),
+    onErrorContainer = Color(0xFF5F0F1F),
+    surfaceDim = Color(0xFFEFE9DF),
+    surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFCF9F4),
+    surfaceContainer = Color(0xFFF7F2EA),
+    surfaceContainerHigh = ShuuchuuPalette.WashiVariant,
+    surfaceContainerHighest = Color(0xFFE8E0D2),
+    surfaceTint = ShuuchuuPalette.ShuIroDeep,
+    inverseSurface = Color(0xFF2B2622),
+    inverseOnSurface = ShuuchuuPalette.WashiText,
+    inversePrimary = Color(0xFFFFB4A2),
+    scrim = ShuuchuuPalette.SumiText,
+)
+
+/**
+ * Warna semantik di luar slot Material: Take/bambu untuk status aktif &
+ * sesi bersih, track cincin/progres yang terbaca di kedua tema.
+ */
+data class ShuuchuuSemanticColors(
+    val success: Color,
+    val onSuccess: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+    val progressTrack: Color,
+)
+
+val ShuuchuuSemanticDark = ShuuchuuSemanticColors(
+    success = ShuuchuuPalette.BambooDark,
+    onSuccess = Color(0xFF062918),
+    successContainer = Color(0xFF173D2B),
+    onSuccessContainer = Color(0xFFB9E6CC),
+    progressTrack = Color(0xFF3A332C),
+)
+
+val ShuuchuuSemanticLight = ShuuchuuSemanticColors(
+    success = ShuuchuuPalette.BambooLight,
+    onSuccess = Color.White,
+    successContainer = Color(0xFFDDEEE3),
+    onSuccessContainer = Color(0xFF17402E),
+    progressTrack = Color(0xFFE3D9C8),
 )
 
 /**

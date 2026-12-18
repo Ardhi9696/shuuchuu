@@ -8,10 +8,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
+import com.shuuchuu.app.core.designsystem.shuuchuu
 import com.shuuchuu.app.core.designsystem.TimerHeroTextStyle
 
 /** Kartu flat hairline sesuai design token (padding 16dp, border 1dp). */
@@ -69,6 +75,7 @@ fun <T> ChoiceChips(
                 selected = value == selected,
                 onClick = { onSelect(value) },
                 label = { Text(label) },
+                colors = shuuchuuChipColors(),
             )
         }
     }
@@ -96,7 +103,7 @@ fun TimerRing(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(280.dp)) {
-            val stroke = 10.dp.toPx()
+            val stroke = 14.dp.toPx()
             val inset = stroke / 2
             val arcSize = Size(size.width - stroke, size.height - stroke)
             drawArc(
@@ -133,4 +140,107 @@ fun TimerRing(
             )
         }
     }
+}
+
+/** Warna chip Shuuchuu: terpilih = vermilion lembut, bukan lavender Material. */
+@Composable
+fun shuuchuuChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    containerColor = MaterialTheme.colorScheme.surface,
+    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+/**
+ * Bar progres Shuuchuu: track hairline washi/sumi + isi semantik, tanpa
+ * stop-dot Material yang membuat 0% terlihat penuh.
+ */
+@Composable
+fun ShuuchuuProgressBar(
+    progress: Float,
+    fillColor: Color,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    val track = MaterialTheme.shuuchuu.progressTrack
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .background(track, MaterialTheme.shapes.extraSmall)
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        val fraction = progress.coerceIn(0f, 1f)
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(6.dp)
+                    .background(fillColor, MaterialTheme.shapes.extraSmall),
+            )
+        }
+    }
+}
+
+/** Bar dua segmen belajar (bambu) vs screen time (indigo redup). */
+@Composable
+fun ShuuchuuRatioBar(
+    learnFraction: Float,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    val learn = MaterialTheme.shuuchuu.success
+    val screen = MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .background(screen, MaterialTheme.shapes.extraSmall)
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        val fraction = learnFraction.coerceIn(0f, 1f)
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(8.dp)
+                    .background(learn, MaterialTheme.shapes.extraSmall),
+            )
+        }
+    }
+}
+
+/** Switch Shuuchuu: ON = bambu (aktif/bersih), bukan merah bahaya. */
+@Composable
+fun ShuuchuuSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier.semantics { this.contentDescription = contentDescription },
+        colors = SwitchDefaults.colors(
+            checkedTrackColor = MaterialTheme.shuuchuu.success,
+            checkedThumbColor = MaterialTheme.shuuchuu.onSuccess,
+            checkedBorderColor = MaterialTheme.shuuchuu.success,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+        ),
+    )
 }

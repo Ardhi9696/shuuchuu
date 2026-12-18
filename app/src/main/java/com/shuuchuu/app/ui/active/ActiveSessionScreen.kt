@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.shuuchuu.app.core.designsystem.ShuuchuuPalette
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
+import com.shuuchuu.app.core.designsystem.shuuchuu
 import com.shuuchuu.app.domain.engine.TimerEngine
 import com.shuuchuu.app.domain.model.ShuuchuuMode
 import com.shuuchuu.app.domain.session.SessionSnapshot
@@ -81,8 +82,8 @@ fun ActiveSessionScreen(
                 .padding(horizontal = ShuuchuuSpacing.screenGutter)
                 .padding(vertical = ShuuchuuSpacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.lg),
         ) {
+            Spacer(Modifier.weight(0.6f))
             Text(
                 text = snapshot.presetName,
                 style = MaterialTheme.typography.titleMedium,
@@ -96,13 +97,14 @@ fun ActiveSessionScreen(
                 } else {
                     MaterialTheme.colorScheme.tertiary
                 },
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                trackColor = MaterialTheme.shuuchuu.progressTrack,
                 timerText = timerText,
                 timerTextColor = MaterialTheme.colorScheme.onBackground,
                 label = phaseLabel,
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            Spacer(Modifier.height(ShuuchuuSpacing.xl))
             Text(
                 text = when {
                     snapshot.awaitingFocusDecision ->
@@ -127,7 +129,7 @@ fun ActiveSessionScreen(
                 )
             }
 
-            Spacer(Modifier.height(ShuuchuuSpacing.md))
+            Spacer(Modifier.weight(1f))
 
             when {
                 snapshot.awaitingFocusDecision -> {
