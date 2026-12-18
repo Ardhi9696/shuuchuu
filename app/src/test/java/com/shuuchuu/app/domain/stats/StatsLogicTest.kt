@@ -5,6 +5,7 @@ import com.shuuchuu.app.domain.oslogic.AppRuleFlags
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -271,5 +272,14 @@ class StatsLogicTest {
             listOf(today.minusDays(2), today.minusDays(1)),
             normal,
         )
+    }
+
+    @Test
+    fun tcDt01_softCap240HanyaBannerTidakMengunci() {
+        assertFalse(StatsLogic.isSoftCapReached(239))
+        assertTrue(StatsLogic.isSoftCapReached(240))
+        assertTrue(StatsLogic.isSoftCapReached(245))
+        // Tidak ada jalur penguncian: fungsi murni boolean banner,
+        // tombol Mulai Fokus tidak membaca nilai ini (audit UI M5).
     }
 }

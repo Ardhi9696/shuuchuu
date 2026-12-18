@@ -60,7 +60,7 @@ object ShuuchuuPalette {
     // Layar kunci OLED (OFFLINE_REST, COOLDOWN, PREPARE_SLEEP)
     val OledBlack = Color(0xFF000000)
     val LockTextPrimary = Color(0xFFA89F95)
-    val LockTextMuted = Color(0xFF665E56)
+    val LockTextMuted = Color(0xFF857B70) // M5: 5,06:1 di atas #000 (sebelumnya 3,30:1)
     val LockRingRest = Color(0xFF4D755A)
     val LockRingCooldown = Color(0xFF4E627A)
     val LockRingSleep = Color(0xFF8F2D1D)

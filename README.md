@@ -62,7 +62,10 @@ Butuh JDK 21 dan Android SDK (compileSdk 36):
 
 APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
 CI (GitHub Actions) menjalankan perintah yang sama pada setiap push dan
-pull request, lalu mengunggah APK debug sebagai artifact.
+pull request, lalu mengunggah APK debug sebagai artifact. Job kedua
+membangun bundle release R8 (unsigned di CI) dan memeriksa merged
+manifest release bebas izin terlarang (TC-PV-05). Build bertanda
+tangan lokal: [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## Status milestone
 
@@ -94,7 +97,14 @@ pull request, lalu mengunggah APK debug sebagai artifact.
   editor preset kustom/bawaan batas BR-06, Hapus Semua Data konfirmasi
   2 langkah); rollup screen time harian WorkManager + refresh
   on-demand (BR-27), idempotent per hari.
-- [ ] **M5** — QA matriks penuh, uji OEM/OLED, hardening R8. *(berikutnya)*
+- [x] **M5** — QA & hardening: peta 53 ID test case Dok. 06 ke bukti
+  ([`docs/QA-MATRIX.md`](docs/QA-MATRIX.md): 31 otomatis, 3 audit,
+  19 butuh perangkat fisik via
+  [`docs/DEVICE-TEST-CHECKLIST.md`](docs/DEVICE-TEST-CHECKLIST.md)),
+  R8 minify + shrink resources, signing release dari properti lokal
+  (tanpa keystore di repo), penjaga merged manifest di CI, audit
+  kontras WCAG/aksesibilitas/cold-start/leak. Uji OEM/OLED fisik
+  adalah checklist pemilik perangkat, belum dijalankan.
 - [ ] **M6** — Compliance Play Store, aset, closed test, rollout.
 
 Detail arsitektur dan catatan keputusan: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)

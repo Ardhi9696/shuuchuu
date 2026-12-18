@@ -1,0 +1,39 @@
+# Checklist Uji Perangkat Fisik Shuuchuu
+
+Jalankan di HP Android nyata (idealnya 1 stock + 1 OEM agresif
+Xiaomi/Samsung/Oppo + layar OLED bila ada). Catat model, versi
+Android, dan hasil tiap baris. Build yang diuji: APK/AAB release
+(R8) dari CI atau build lokal bertanda tangan (docs/RELEASING.md).
+Jangan menelepon nomor darurat sungguhan untuk D-17.
+
+| ID | TC | Langkah | Hasil diharapkan |
+|---|---|---|---|
+| D-03 | SM-03, TM-06 | Aktifkan 3 izin inti. Mulai Anti-Mager, masuk OFFLINE_REST, tekan Home & buka aplikasi lain. Ulangi di COOLDOWN dan Prepare Sleep manual | Overlay hitam #000 menutup aplikasi lain di 3 mode; timer tetap jalan; selesai fase overlay lepas sendiri |
+| D-04 | SM-04 | Masuk REWARD, periksa semua tombol/dialog/drawer notifikasi | Tidak ada "+5 menit"; hanya "Selesai & Masuk Transisi" |
+| D-05 | SM-05 | Atur jadwal tidur 17 menit ke depan saat STANDBY; ulangi saat REWARD | Notifikasi pengingat H-15 muncul; tepat waktu masuk PREPARE_SLEEP |
+| D-06 | SM-06 | Jadwalkan tidur tiba saat FOCUS berjalan; pilih Snooze; tunggu 10 menit | Prompt tampil; snooze menggeser 10 menit; setelahnya wajib masuk PREPARE_SLEEP tanpa opsi snooze lagi |
+| D-07 | SM-07 | Set DND sistem Priority, jalankan COOLDOWN sampai selesai; ulangi dengan DND All | Filter DND kembali persis seperti sebelum sesi |
+| D-08 | TM-08 | Mulai OFFLINE_REST (preset kustom rest 10 mnt), reboot di menit ke-2 | Setelah boot, overlay + timer pulih dengan sisa waktu benar |
+| D-09 | TM-09 | Mulai rest 3 menit, matikan HP 5 menit, nyalakan | STANDBY bersih, tidak ada overlay tertinggal, DND pulih |
+| D-11 | TM-11 | FOCUS 20 menit, matikan layar 5 menit (bila ada ADB: `adb shell dumpsys deviceidle force-idle`), nyalakan | Sisa waktu akurat (deviasi < 2 dtk), transisi fase tepat |
+| D-12 | TM-12 | Sesi aktif, kill proses dari Pengaturan > Aplikasi (bukan Force Stop bila bisa dibedakan), buka lagi | Fase & sisa waktu pulih dari DataStore, tidak reset |
+| D-13 | PM-01 | Install bersih, lewati semua izin onboarding, jalankan Anti-Mager penuh | Siklus selesai in-app tanpa crash/paksaan ke Settings |
+| D-14 | PM-02 | Di Aturan, ketuk Aktifkan untuk tiap izin | Dialog disclosure lokal muncul dulu sebelum layar Settings sistem |
+| D-15 | PM-03/04 | Saat OFFLINE_REST, telepon masuk dari nomor lain; angkat, lalu akhiri saat sisa ±2 menit | UI panggilan tampil penuh; setelah selesai overlay kembali sendiri |
+| D-16 | PM-05 | Alarm sistem 2 menit ke depan, masuk OFFLINE_REST | Alarm berbunyi penuh, dismiss/snooze tampil di atas overlay |
+| D-17 | PM-06 | Saat kunci aktif, buka dialer darurat dari lock screen (**jangan** menekan panggil) | Dialer darurat tidak terintersep |
+| D-18 | PM-07 | Aktifkan Focus Mode OS (Digital Wellbeing) menangguhkan ≥1 aplikasi, nyalakan Gate, mulai FOCUS | FOCUS mulai; pengingat jangan matikan mode muncul di OFFLINE_REST |
+| D-19 | PM-08 | Perangkat/emulator API 26–27 atau tanpa Focus Mode: mulai FOCUS dengan Gate menyala | Tombol "Jalankan dengan mode pengunci Shuuchuu" tersedia & berfungsi |
+| D-20 | PM-09/10 | Flip Phone aktif di OFFLINE_REST: angkat 6 dtk lalu telungkupkan; ulangi angkat 12 dtk | 6 dtk: getar peringatan, bonus +50 tetap. 12 dtk: bonus gugur, timer lanjut |
+| D-21 | EE-01/02 | Tahan sudut kanan bawah 4,5 dtk lalu lepas; ulangi tahan ≥5 dtk | 4,5 dtk: progress reset, dialog tidak muncul. ≥5 dtk: dialog kode 36 karakter baru |
+| D-22 | EE-03 | Di kolom kode darurat, tekan lama & coba paste dari clipboard/toolbar | Teks tempelan tidak tertulis; ketik manual 1 per 1 berfungsi |
+| D-23 | DT-04 | Beri usage access, pakai HP sehari, buka Statistik/Aturan keesokan harinya | Screen time kemarin terisi; saran blokir top 7 hari muncul |
+| D-24 | PV-01 | Kirim notifikasi berisi teks unik saat FOCUS (aplikasi di-mute); periksa ringkasan REWARD | Hanya counter bertambah; teks tidak tampil di mana pun di aplikasi |
+| D-25 | PV-02 | FOCUS berjalan di latar, cabut Usage Access + Overlay di Settings | Tidak crash, timer akurat, banner degradasi di Beranda |
+| D-26 | PV-04 | Jadwal tidur 22:00, ubah zona waktu perangkat (WIB→JST) | Alarm mengikuti 22:00 waktu lokal baru; riwayat lama utuh |
+| D-27 | §6.8 | `adb shell am start -W -n com.shuuchuu.app/.MainActivity` build release, 3× (cold) | TotalTime < 1,5 dtk |
+| D-28 | §6.8 | Buka tab Statistik > Tahunan dengan data setahun (atau data uji) | Heatmap tampil tanpa jank terasa |
+| D-29 | §6.8 | Selesaikan blok sampai STANDBY, `adb shell dumpsys activity services com.shuuchuu.app` | Tidak ada ShuuchuuMonitorService berjalan |
+| D-30 | §6.8 | Catat % baterai Shuuchuu di Pengaturan setelah 24 jam standby & setelah FOCUS 60 menit layar mati | Standby ~0%; sesi < 3% di atas baseline |
+| D-31 | §6.8 | Di ruang gelap, OFFLINE_REST di layar OLED | Latar hitam pekat menyatu bezel; layar mati sendiri sesuai timeout sistem |
+| D-32 | §6.8 | TalkBack menyala: jelajahi 4 tab, mulai sesi, Emergency Exit. Lalu font sistem 1,5× dan 2,0× di lebar 360dp | Semua kontrol berlabel Indonesia jelas; tidak ada teks terpotong/tumpang tindih |

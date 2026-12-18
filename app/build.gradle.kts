@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -24,11 +24,34 @@ android {
         }
     }
 
+    // Signing release (M5): kredensial TIDAK pernah masuk repo. Nilai
+    // dibaca dari gradle property / environment lokal pembangun:
+    // SHUUCHUU_KEYSTORE_PATH, SHUUCHUU_KEYSTORE_PASSWORD,
+    // SHUUCHUU_KEY_ALIAS, SHUUCHUU_KEY_PASSWORD. Tanpa nilai itu (mis.
+    // CI) build release tetap jalan sebagai unsigned. Lihat
+    // docs/RELEASING.md.
+    val releaseKeystorePath = providers.gradleProperty("SHUUCHUU_KEYSTORE_PATH").orNull
+        ?: System.getenv("SHUUCHUU_KEYSTORE_PATH")
+    if (!releaseKeystorePath.isNullOrBlank()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = providers.gradleProperty("SHUUCHUU_KEYSTORE_PASSWORD").orNull
+                    ?: System.getenv("SHUUCHUU_KEYSTORE_PASSWORD")
+                keyAlias = providers.gradleProperty("SHUUCHUU_KEY_ALIAS").orNull
+                    ?: System.getenv("SHUUCHUU_KEY_ALIAS")
+                keyPassword = providers.gradleProperty("SHUUCHUU_KEY_PASSWORD").orNull
+                    ?: System.getenv("SHUUCHUU_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // R8 hardening is scheduled for milestone M5; keep the release
-            // build honest and unobfuscated until then.
-            isMinifyEnabled = false
+            // M5 hardening: R8 minify + shrink resources aktif.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

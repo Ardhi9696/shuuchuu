@@ -40,10 +40,29 @@ class ManifestGuardTest {
             "android.permission.READ_CALL_LOG",
             "android.permission.READ_CONTACTS",
         )
+        // Baris tools:node="remove" adalah penjaga TC-PV-05 yang
+        // mencabut izin itu dari merged manifest; yang dilarang adalah
+        // deklarasi uses-permission nyata tanpa node remove.
+        val removeGuarded = setOf(
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.QUERY_ALL_PACKAGES",
+            "android.permission.BIND_ACCESSIBILITY_SERVICE",
+            "android.permission.BIND_DEVICE_ADMIN",
+        )
+        val declaredLines = manifest.lines()
+            .filter { it.contains("uses-permission") }
+            .filterNot { it.contains("tools:node=\"remove\"") }
         forbidden.forEach { permission ->
             assertFalse(
-                "Izin terlarang $permission muncul di manifest",
-                manifest.contains(permission),
+                "Izin terlarang $permission dideklarasikan di manifest",
+                declaredLines.any { it.contains(permission) },
+            )
+            if (permission in removeGuarded) assertTrue(
+                "Penjaga remove untuk $permission hilang",
+                manifest.lines().any {
+                    it.contains(permission) && it.contains("tools:node=\"remove\"")
+                },
             )
         }
     }

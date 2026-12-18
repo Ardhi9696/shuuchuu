@@ -14,6 +14,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+
+    <!--
+      Penjaga merged manifest (TC-PV-05): izin terlarang v1.0 dicabut
+      eksplisit agar library (mis. WorkManager) tidak bisa menyelipkannya
+      ke manifest rilis. CI memeriksa hasil merge dan gagal bila kotor.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.BIND_DEVICE_ADMIN" tools:node="remove" />
+
     <!-- Pola getar perpindahan fase + peringatan flip. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -69,6 +81,7 @@
     <application
         android:name=".ShuuchuuApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

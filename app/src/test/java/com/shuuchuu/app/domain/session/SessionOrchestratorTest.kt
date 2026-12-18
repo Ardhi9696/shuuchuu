@@ -18,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -408,5 +409,50 @@ class SessionOrchestratorTest {
         val (result, _) = runBlockToCompletion(orchestrator.tick())
         // 280 - 50 bonus rest - 100 bonus blok utuh = 130.
         assertEquals(130, result.expEarned)
+    }
+
+    @Test
+    fun tcDt03_focusMelintasiTengahMalamMilikTanggalMulai() = runBlocking {
+        // FOCUS Harian mulai 23:50, selesai 00:20 hari berikutnya.
+        clock.epochMs = Instant.parse("2026-12-18T23:50:00Z").toEpochMilli()
+        val (result, _) = runBlockToCompletion(
+            orchestrator.startBlock(preset("Harian")),
+        )
+        assertEquals(480, result.expEarned)
+        val logsMulai = orchestrator.sessionLogsByDate("2026-12-18")
+        assertTrue(logsMulai.any { it.mode == "FOCUS" })
+        // Summary blok utuh di tanggal mulai; tidak ada duplikasi
+        // summary blok di tanggal selesai.
+        val summaryMulai = orchestrator.dailySummary("2026-12-18")
+        assertEquals(480L, summaryMulai?.earned_exp)
+        assertEquals(1L, summaryMulai?.completed_blocks)
+        assertEquals(30L, summaryMulai?.focus_min)
+        val summaryBerikut = orchestrator.dailySummary("2026-12-19")
+        assertTrue(
+            summaryBerikut == null ||
+                (summaryBerikut.completed_blocks == 0L &&
+                    summaryBerikut.earned_exp == 0L),
+        )
+    }
+
+    @Test
+    fun tcDt02_prepareSleepLintasTengahMalamSatuTanggalMalam() = runBlocking {
+        clock.epochMs = Instant.parse("2026-12-18T22:00:00Z").toEpochMilli()
+        orchestrator.startScheduledPrepareSleep(
+            durationSec = 8L * 3600L,
+            nightDate = "2026-12-18",
+        )
+        clock.advanceBy(8L * 3600_000L) // bangun 06:00 keesokan hari
+        val outcome = orchestrator.tick()
+        val result = (outcome as OrchestratorOutcome.Finished).result
+        assertEquals(200, result.expEarned)
+        val logs = orchestrator.sessionLogsByDate("2026-12-18")
+        assertEquals(1, logs.size)
+        assertEquals("2026-12-18", logs[0].sleep_night_date)
+        assertTrue(orchestrator.sessionLogsByDate("2026-12-19").isEmpty())
+        val summary = orchestrator.dailySummary("2026-12-18")
+        assertEquals(1L, summary?.sleep_lock_clean)
+        assertEquals(200L, summary?.earned_exp)
+        assertNull(orchestrator.dailySummary("2026-12-19"))
     }
 }

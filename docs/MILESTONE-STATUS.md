@@ -1,7 +1,7 @@
 # Status Milestone
 
 Catatan jujur apa yang sudah dan belum dikerjakan, beserta keputusan
-implementasi yang diambil di M0–M4.
+implementasi yang diambil di M0–M5.
 
 ## Selesai
 
@@ -160,6 +160,44 @@ implementasi yang diambil di M0–M4.
   unit test JVM, ditambah test in-memory rollup idempotent, CRUD
   preset, kategori aplikasi, dan wipe 6 tabel + DataStore.
 
+### M5 — QA matriks, hardening release, audit
+- `docs/QA-MATRIX.md`: seluruh ID test case Dok. 06 dipetakan ke
+  bukti (spec menyebut 52, enumerasinya 53 ID). 31 lulus unit test,
+  3 lulus audit kode, 19 butuh perangkat fisik dengan langkah persis
+  di `docs/DEVICE-TEST-CHECKLIST.md`. Exit criteria §6.9 belum
+  terpenuhi sampai checklist P0 fisik selesai; TC-PV-05 terpenuhi
+  dan dicek CI tiap push.
+- Release hardening: R8 `isMinifyEnabled` + `isShrinkResources`,
+  `proguard-rules.pro` minimal (worker + paket DB SQLDelight),
+  versionCode 1 / versionName 1.0.0. Signing release membaca
+  `SHUUCHUU_KEYSTORE_*` dari gradle property/environment lokal;
+  tanpa nilai itu (CI) bundle unsigned tetap terbangun. Keystore
+  tidak pernah masuk repo (`docs/RELEASING.md`).
+- CI job kedua: `bundleRelease` + `scripts/verify-release-manifest.py`
+  atas merged manifest release (gagal bila izin terlarang/tidak
+  terdokumentasi hadir) + artifact AAB unsigned. Manifest mendapat
+  penjaga `tools:node="remove"` untuk 5 izin terlarang TC-PV-05 agar
+  library tidak bisa menyelipkannya.
+- `allowBackup=false` dipertahankan (data screen time/sesi sensitif)
+  + `dataExtractionRules` mengecualikan semua domain (lapis kedua).
+- Audit aksesibilitas: kontras teks utama Sumi/Washi/OLED ≥4,5:1
+  teruji otomatis; `LockTextMuted` diperbaiki 3,30→5,06:1. Touch
+  target komponen Material3 ≥48dp (minimumInteractiveComponentSize),
+  CTA `heightIn(min=52/56dp)` agar font 2,0× tidak memotong, glyph
+  stepper/tab ber-`contentDescription` Indonesia. TalkBack nyata
+  masuk checklist perangkat.
+- Audit performa/leak: query heatmap 365 baris teruji benar di
+  in-memory (batas JVM longgar, bukan klaim 50 ms perangkat);
+  `Application.onCreate` hanya kanal notifikasi, enqueue WorkManager
+  + DataStore + alarm ke latar belakang; service/sensor/overlay/
+  receiver register-unregister berpasangan, scope dibatalkan di
+  `onDestroy`, receiver memakai `goAsync`.
+- Bug ditemukan & diperbaiki: atribusi tanggal fase memakai tanggal
+  selesai sehingga FOCUS lintas tengah malam tercatat di hari
+  berikutnya (TC-DT-03) — sekarang tanggal mulai fase, summary blok
+  mengikuti tanggal fase pertama. Soft-cap terpusat di
+  `StatsLogic.isSoftCapReached` (TC-DT-01).
+
 ## Keputusan yang dicatat
 
 - **Manifest bertahap.** M0–M2 hanya `VIBRATE` + `<queries>`; M3
@@ -196,8 +234,8 @@ implementasi yang diambil di M0–M4.
 - **Nama preset bawaan tidak bisa diganti** di editor (durasi bebas);
   preset kustom bebas nama unik + hapus. Siklus per blok editor
   dibatasi 1–4× agar total blok tetap masuk akal.
-- **`allowBackup = false`** untuk saat ini (data lokal sensitif
-  perilaku); ditinjau ulang sebelum rilis M6.
+- **`allowBackup = false`** final untuk v1.0 (data lokal sensitif
+  perilaku) + `dataExtractionRules` mengecualikan semua domain.
 - **Wipe data** dipecah per tabel dalam satu transaksi repository,
   karena SQLDelight tidak mendukung BEGIN/COMMIT di file `.sq`.
 - **Versi library** stabil terbaru yang terverifikasi dari metadata
@@ -230,12 +268,13 @@ implementasi yang diambil di M0–M4.
   hidup lagi dan fase berikutnya beranchor dari saat itu.
 - **Ikon launcher sementara** (lingkaran hanko vermilion vektor); ikon
   final adalah pekerjaan M6.
-- **R8/minify release belum aktif**; hardening adalah pekerjaan M5.
+- **R8/minify + shrink resources aktif sejak M5**; signing hanya dari
+  properti lokal pemilik, CI membangun unsigned.
 
-## Belum dikerjakan (bukan bagian M0–M4)
+## Belum dikerjakan (bukan bagian M0–M5)
 
-- **M5 berikutnya:** QA matriks penuh Dok. 06, uji OEM/OLED/API 26,
-  hardening R8.
+- Uji perangkat fisik/OEM/OLED/API 26: checklist siap di
+  `docs/DEVICE-TEST-CHECKLIST.md`, dijalankan pemilik perangkat.
 - M6 compliance Play Store, aset, closed test, rollout.
 
 ## Belum terverifikasi

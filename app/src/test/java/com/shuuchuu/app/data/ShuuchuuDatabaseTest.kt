@@ -221,4 +221,38 @@ class ShuuchuuDatabaseTest {
             queries.getYearHeatmap("2026-01-01", "2026-12-31").executeAsList().isEmpty(),
         )
     }
+
+    @Test
+    fun heatmap365BarisQueryBenarDanCepat() {
+        // Non-fungsional Dok. 06 §6.8: query heatmap 365 hari < 50 ms
+        // di perangkat fisik. Di JVM in-memory kita assert kebenaran
+        // penuh + batas longgar anti-flaky (bukan klaim 50 ms).
+        val start = java.time.LocalDate.of(2026, 1, 1)
+        database.transaction {
+            repeat(365) { offset ->
+                queries.upsertDailySummary(
+                    localDate = start.plusDays(offset.toLong()).toString(),
+                    focusMin = (offset % 150).toLong(),
+                    cleanRestCount = 1,
+                    totalRestCount = 1,
+                    completedBlocks = 1,
+                    sleepLockClean = 0,
+                    emergencyUnlocks = 0,
+                    blockedNotifTotal = 0,
+                    earnedExp = 280,
+                    streakBonusPct = 0,
+                    standbyScreenMs = 0,
+                )
+            }
+        }
+        val t0 = System.nanoTime()
+        val rows = queries.getYearHeatmap("2026-01-01", "2026-12-31")
+            .executeAsList()
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000
+        assertEquals(365, rows.size)
+        assertEquals("2026-01-01", rows.first().local_date)
+        assertEquals("2026-12-31", rows.last().local_date)
+        assertEquals(364L % 150, rows.last().focus_min)
+        assertTrue("Query heatmap 365 terlalu lambat: ${elapsedMs}ms", elapsedMs < 1_000)
+    }
 }

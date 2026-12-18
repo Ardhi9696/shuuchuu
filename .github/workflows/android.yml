@@ -51,3 +51,41 @@ jobs:
             app/build/reports/tests/
             app/build/test-results/
           if-no-files-found: ignore
+
+  release-build:
+    name: Release bundle (R8) + merged manifest guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      # Tanpa keystore di CI: bundle release unsigned (signing lokal
+      # user, lihat docs/RELEASING.md). R8 minify + shrink resources
+      # tetap terverifikasi penuh.
+      - name: Build release bundle
+        run: |
+          chmod +x ./gradlew
+          ./gradlew bundleRelease --stacktrace
+
+      - name: Verify merged release manifest (TC-PV-05)
+        run: |
+          MANIFEST=$(find app/build/intermediates -path '*release*' -name 'AndroidManifest.xml' | grep -E 'merged_manifest|packaged_manifests' | head -n 1)
+          echo "Merged manifest: $MANIFEST"
+          test -n "$MANIFEST"
+          python3 scripts/verify-release-manifest.py "$MANIFEST"
+
+      - name: Upload release bundle (unsigned)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shuuchuu-release-aab-unsigned
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error

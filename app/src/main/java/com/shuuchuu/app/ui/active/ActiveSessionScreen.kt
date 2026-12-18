@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
@@ -132,14 +133,14 @@ fun ActiveSessionScreen(
                 snapshot.awaitingFocusDecision -> {
                     Button(
                         onClick = onChooseOvertime,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Text("Lanjut Overtime")
                     }
                     OutlinedButton(
                         onClick = onFinishEarly,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Text("Masuk Jeda No HP")
@@ -156,7 +157,7 @@ fun ActiveSessionScreen(
                                 onFinishEarly()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(
@@ -171,7 +172,7 @@ fun ActiveSessionScreen(
                 else -> {
                     Button(
                         onClick = onFinishEarly,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Text("Selesai & Masuk Transisi")

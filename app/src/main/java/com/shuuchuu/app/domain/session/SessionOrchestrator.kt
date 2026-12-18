@@ -486,6 +486,15 @@ class SessionOrchestrator(
             ((prefs.phaseEndEpochMs - prefs.phaseStartEpochMs) / 1_000L).coerceAtLeast(0L)
         val elapsedSec = elapsedPhaseSec(prefs)
         val todayStr = today().toString()
+        // TC-DT-03: pencatatan mengikuti tanggal MULAI fase, bukan
+        // tanggal selesai — FOCUS 23:50→00:10 tetap milik hari mulai
+        // dan summary harian tidak terduplikasi ke hari berikutnya.
+        val phaseStartDateStr = if (prefs.phaseStartEpochMs > 0L) {
+            Instant.ofEpochMilli(prefs.phaseStartEpochMs)
+                .atZone(zoneId).toLocalDate().toString()
+        } else {
+            todayStr
+        }
 
         val actualSec: Long = when {
             mode == ShuuchuuMode.FOCUS ->
@@ -514,7 +523,7 @@ class SessionOrchestrator(
 
         val earnedExp: Int = when (mode) {
             ShuuchuuMode.FOCUS -> ExpRankCalculator.calcFocusExp(
-                focusMinutesTodayBefore = focusMinutesCountedToday(prefs, todayStr),
+                focusMinutesTodayBefore = focusMinutesCountedToday(prefs, phaseStartDateStr),
                 sessionMinutesWithOvertimeCap = (actualSec / 60L).toInt(),
             )
             ShuuchuuMode.OFFLINE_REST ->
@@ -538,9 +547,11 @@ class SessionOrchestrator(
             localDate = if (mode == ShuuchuuMode.PREPARE_SLEEP &&
                 prefs.sleepNightDate.isNotEmpty()
             ) {
+                // TC-DT-02: malam tidur diatribusikan utuh ke tanggal
+                // awal malam (sleep_night_date), lintas tengah malam.
                 prefs.sleepNightDate
             } else {
-                todayStr
+                phaseStartDateStr
             },
             sleepNightDate = prefs.sleepNightDate.ifEmpty { null },
             mode = mode.name,
@@ -567,7 +578,7 @@ class SessionOrchestrator(
                 completed = false,
                 emergency = emergency,
                 cancelledEarly = cancelBlock,
-                todayStr = todayStr,
+                todayStr = phaseStartDateStr,
                 // Blok terpotong jadwal tidur: EXP fase tetap dihitung,
                 // bonus blok utuh tidak (blok tidak tuntas).
                 suppressWholeBlockBonus = settlePartialBlock,
@@ -580,7 +591,7 @@ class SessionOrchestrator(
                 completed = true,
                 emergency = false,
                 cancelledEarly = false,
-                todayStr = todayStr,
+                todayStr = phaseStartDateStr,
             )
         }
 
@@ -647,6 +658,9 @@ class SessionOrchestrator(
         suppressWholeBlockBonus: Boolean = false,
     ): OrchestratorOutcome {
         val logs = queries.getSessionLogsByBlock(prefs.activeBlockId).executeAsList()
+        // TC-DT-03: summary/streak blok milik tanggal fase pertama
+        // blok dimulai, walau fase terakhir selesai lewat tengah malam.
+        val blockDateStr = logs.minOfOrNull { it.local_date } ?: todayStr
         val records = logs.map { log ->
             ExpRankCalculator.PhaseRecord(
                 mode = ShuuchuuMode.fromStoredName(log.mode),
@@ -660,7 +674,7 @@ class SessionOrchestrator(
                 },
             )
         }
-        val streakBonusPct = appliedStreakBonusPct(prefs, todayStr)
+        val streakBonusPct = appliedStreakBonusPct(prefs, blockDateStr)
         val expEarned = if (cancelledEarly) {
             0
         } else {
@@ -681,10 +695,10 @@ class SessionOrchestrator(
         }
         val totalRests = logs.count { it.mode == ShuuchuuMode.OFFLINE_REST.name }
 
-        val existing = dailySummary(todayStr)
+        val existing = dailySummary(blockDateStr)
         val newFocusMin = (existing?.focus_min?.toInt() ?: 0) + focusMinutes
         queries.upsertDailySummary(
-            localDate = todayStr,
+            localDate = blockDateStr,
             focusMin = newFocusMin.toLong(),
             cleanRestCount = (existing?.clean_rest_count ?: 0L) + cleanRests,
             totalRestCount = (existing?.total_rest_count ?: 0L) + totalRests,
@@ -703,7 +717,7 @@ class SessionOrchestrator(
         val streak = StreakCalculator.evaluate(
             currentStreak = prefs.currentStreak,
             lastActiveDateStr = prefs.lastActiveDate,
-            todayDateStr = todayStr,
+            todayDateStr = blockDateStr,
             blockCompletedToday = completed ||
                 (existing?.completed_blocks ?: 0L) > 0L,
             totalFocusMinToday = newFocusMin,
@@ -713,7 +727,7 @@ class SessionOrchestrator(
             seasonExp = prefs.seasonExp + expEarned,
             currentStreak = streak.streak,
             bestStreak = maxOf(prefs.bestStreak, streak.streak),
-            lastActiveDate = if (streak.activeToday) todayStr else prefs.lastActiveDate,
+            lastActiveDate = if (streak.activeToday) blockDateStr else prefs.lastActiveDate,
         )
         preferencesStore.clearActiveSession()
         return OrchestratorOutcome.Finished(

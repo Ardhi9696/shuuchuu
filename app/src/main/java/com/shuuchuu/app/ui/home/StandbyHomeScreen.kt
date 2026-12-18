@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +34,7 @@ import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
 import com.shuuchuu.app.domain.engine.ExpRankCalculator
 import com.shuuchuu.app.domain.engine.StreakCalculator
 import com.shuuchuu.app.domain.model.Preset
+import com.shuuchuu.app.domain.stats.StatsLogic
 import com.shuuchuu.app.ui.ShuuchuuUiState
 import com.shuuchuu.app.ui.components.ShuuchuuCard
 
@@ -133,7 +135,7 @@ fun StandbyHomeScreen(
                 )
             }
 
-            if (state.todayFocusMin >= SOFT_CAP_MINUTES) {
+            if (StatsLogic.isSoftCapReached(state.todayFocusMin)) {
                 ShuuchuuCard {
                     Text(
                         text = "Hari ini kamu sudah fokus lebih dari 4 jam. " +
@@ -232,7 +234,7 @@ fun StandbyHomeScreen(
                 enabled = state.selectedPreset != null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .heightIn(min = 56.dp),
                 shape = MaterialTheme.shapes.medium,
             ) {
                 Text("Mulai Fokus")
@@ -241,7 +243,7 @@ fun StandbyHomeScreen(
                 onClick = onStartPrepareSleep,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .heightIn(min = 52.dp),
                 shape = MaterialTheme.shapes.medium,
             ) {
                 Text(
@@ -335,4 +337,3 @@ fun cycleSummary(preset: Preset): String {
     return "$repeated → ${preset.rewardMin}m Reward → ${preset.cooldownMin}m Transisi"
 }
 
-private const val SOFT_CAP_MINUTES = 240

@@ -46,6 +46,13 @@ object StatsLogic {
     const val SOFT_CAP_FOCUS_MIN = 240
 
     /**
+     * TC-DT-01: soft cap hanya memicu banner pengingat; tidak pernah
+     * mengunci tombol Mulai Fokus.
+     */
+    fun isSoftCapReached(todayFocusMin: Int): Boolean =
+        todayFocusMin >= SOFT_CAP_FOCUS_MIN
+
+    /**
      * Level heatmap 365 hari persis Dok. 02: 0 = 0 mnt, 1 = 1–29,
      * 2 = 30–59, 3 = 60–119, 4 = ≥120.
      */

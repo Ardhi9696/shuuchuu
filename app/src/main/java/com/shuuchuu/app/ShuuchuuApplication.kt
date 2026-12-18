@@ -41,10 +41,16 @@ class ShuuchuuApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // Cold start (M5): onCreate hanya kanal notifikasi (murah).
+        // Enqueue WorkManager + baca DataStore + jadwal ulang alarm
+        // berjalan di latar belakang agar tidak menahan frame pertama.
         ShuuchuuNotifications.ensureChannels(this)
-        // Rollup screen time harian (BR-27); KEEP = idempotent.
-        DailyUsageRollupWorker.schedule(this)
         CoroutineScope(Dispatchers.Default).launch {
+            // Rollup screen time harian (BR-27); KEEP = idempotent.
+            runCatching { DailyUsageRollupWorker.schedule(this@ShuuchuuApplication) }
+                .onFailure { error ->
+                    Log.e(TAG, "Menjadwalkan rollup harian saat start gagal", error)
+                }
             runCatching {
                 val prefs = preferencesStore.preferences.first()
                 prepareSleepScheduler.reschedule(prefs)

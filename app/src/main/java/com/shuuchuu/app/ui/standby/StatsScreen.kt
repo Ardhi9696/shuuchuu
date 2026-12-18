@@ -149,7 +149,7 @@ private fun DailyStats(
     val standbyMs = todaySummary?.standbyScreenMs ?: 0L
     val ratio = StatsLogic.learningRatioPct(state.todayFocusMin, standbyMs)
 
-    if (state.todayFocusMin >= StatsLogic.SOFT_CAP_FOCUS_MIN) {
+    if (StatsLogic.isSoftCapReached(state.todayFocusMin)) {
         ShuuchuuCard {
             Text(
                 text = "Hari ini kamu sudah fokus lebih dari 4 jam. " +
