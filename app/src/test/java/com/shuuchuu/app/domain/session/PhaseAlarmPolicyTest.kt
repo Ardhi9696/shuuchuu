@@ -82,6 +82,30 @@ class PhaseAlarmPolicyTest {
     }
 
     @Test
+    fun gerbangRewardKombinasiToggleDanFocus() {
+        // Toggle mati: reward langsung mulai walau Focus ON.
+        assertEquals(
+            RewardGateDecision.START_REWARD,
+            RewardGatePolicy.decide(false, focusModeActive = true, focusModeAvailable = true),
+        )
+        // Toggle aktif + Focus ON: tunggu dimatikan.
+        assertEquals(
+            RewardGateDecision.WAIT_FOCUS_OFF,
+            RewardGatePolicy.decide(true, focusModeActive = true, focusModeAvailable = true),
+        )
+        // Toggle aktif + Focus OFF: mulai.
+        assertEquals(
+            RewardGateDecision.START_REWARD,
+            RewardGatePolicy.decide(true, focusModeActive = false, focusModeAvailable = true),
+        )
+        // Tidak terdeteksi di perangkat: lanjut jujur, tidak buntu.
+        assertEquals(
+            RewardGateDecision.START_UNDETECTABLE,
+            RewardGatePolicy.decide(true, focusModeActive = false, focusModeAvailable = false),
+        )
+    }
+
+    @Test
     fun copyAlarmMenyebutFaseBerikutnya() {
         val rest = transition(
             ShuuchuuMode.FOCUS, ShuuchuuMode.OFFLINE_REST,

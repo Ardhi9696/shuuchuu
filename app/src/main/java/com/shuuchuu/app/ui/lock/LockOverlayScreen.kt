@@ -37,7 +37,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.util.Log
+import com.shuuchuu.app.core.permission.PermissionIntents
 import com.shuuchuu.app.core.designsystem.ShuuchuuPalette
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
 import com.shuuchuu.app.domain.engine.EmergencyCodeGenerator
@@ -113,10 +116,15 @@ fun LockOverlayScreen(
     }
     val elapsedMs = (snapshot.plannedPhaseMs - snapshot.remainingMs)
         .coerceAtLeast(0L)
-    val microcopy = when (mode) {
-        ShuuchuuMode.OFFLINE_REST ->
+    val microcopy = when {
+        snapshot.awaitingRewardGate ->
+            "Istirahat selesai. Matikan Focus Mode OS dulu supaya " +
+                "Reward bisa mulai — aplikasi reward masih tersuspend. " +
+                "Sudah menunggu ${snapshot.rewardGateWaitSec} detik; " +
+                "Reward mulai otomatis begitu Focus mati."
+        mode == ShuuchuuMode.OFFLINE_REST ->
             REST_MICROCOPY[((elapsedMs / 30_000L) % REST_MICROCOPY.size).toInt()]
-        ShuuchuuMode.COOLDOWN ->
+        mode == ShuuchuuMode.COOLDOWN ->
             "Turunkan ritme sejenak. Tarik 4 detik · Tahan 4 detik · Hembus 6 detik."
         else ->
             "Waktunya bersiap istirahat. Bangun terjadwal pukul " +
@@ -158,6 +166,30 @@ fun LockOverlayScreen(
                 color = ShuuchuuPalette.LockTextMuted,
                 textAlign = TextAlign.Center,
             )
+            if (snapshot.awaitingRewardGate) {
+                val context = LocalContext.current
+                Button(
+                    onClick = {
+                        for (intent in
+                            PermissionIntents.focusModeSettingsIntents(context)) {
+                            val launched = runCatching {
+                                context.startActivity(intent)
+                            }.onFailure { error ->
+                                Log.w(
+                                    "LockOverlayScreen",
+                                    "Intent Focus Mode gagal, coba fallback",
+                                    error,
+                                )
+                            }.isSuccess
+                            if (launched) break
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text("Buka Focus Mode OS")
+                }
+            }
             if (snapshot.state.blockedNotifCounter > 0) {
                 Text(
                     text = "Notifikasi tertahan: ${snapshot.state.blockedNotifCounter}",

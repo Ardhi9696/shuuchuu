@@ -245,10 +245,10 @@ class SessionOrchestratorTest {
         assertEquals(ShuuchuuMode.OFFLINE_REST, after.snapshot.state.mode)
         assertEquals(ShuuchuuMode.FOCUS, after.transition?.from)
         assertEquals(ShuuchuuMode.OFFLINE_REST, after.transition?.to)
-        // Detik menunggu tidak menambah menit EXP (10 menit fokus).
+        // Menit menunggu terhitung overtime: 11 menit fokus = 110 EXP.
         val focusLog = queries.getSessionLogsByDate("2026-12-18")
             .executeAsList().first { it.mode == "FOCUS" }
-        assertEquals(100L, focusLog.earned_exp)
+        assertEquals(110L, focusLog.earned_exp)
     }
 
     @Test
@@ -271,6 +271,42 @@ class SessionOrchestratorTest {
         assertEquals(ShuuchuuMode.FOCUS, overtime.snapshot.state.mode)
         assertFalse(overtime.snapshot.awaitingFocusDecision)
         assertEquals(150L, overtime.snapshot.overtimeSec)
+    }
+
+    @Test
+    fun gerbangRewardMenungguFocusMatiLaluMulaiOtomatis() = runBlocking {
+        var focusActive = true
+        val gated = SessionOrchestrator(
+            database, preferencesStore, clock, ZoneId.of("UTC"),
+            focusModeActive = { focusActive },
+            focusModeAvailable = { true },
+        )
+        preferencesStore.setFocusModeGateEnabled(true)
+        gated.startBlock(preset("Anti-Mager"))
+        clock.advanceBy(10 * 60_000L)
+        gated.tick()
+        gated.chooseRest()
+        clock.advanceBy(3 * 60_000L)
+        // REST selesai tapi Focus masih ON: REWARD belum mulai.
+        val waiting = gated.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.OFFLINE_REST, waiting.snapshot.state.mode)
+        assertTrue(waiting.snapshot.awaitingRewardGate)
+        clock.advanceBy(45_000L)
+        val still = gated.tick() as OrchestratorOutcome.Running
+        assertTrue(still.snapshot.awaitingRewardGate)
+        assertEquals(45L, still.snapshot.rewardGateWaitSec)
+        // Focus dimatikan: tick berikutnya REWARD mulai + transisi alarm.
+        focusActive = false
+        val reward = gated.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.REWARD, reward.snapshot.state.mode)
+        assertFalse(reward.snapshot.awaitingRewardGate)
+        assertEquals(ShuuchuuMode.OFFLINE_REST, reward.transition?.from)
+        assertEquals(ShuuchuuMode.REWARD, reward.transition?.to)
+        // REWARD selesai: alarm transisi ke COOLDOWN terbawa outcome.
+        clock.advanceBy(5 * 60_000L)
+        val cooldown = gated.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.COOLDOWN, cooldown.snapshot.state.mode)
+        assertEquals(ShuuchuuMode.REWARD, cooldown.transition?.from)
     }
 
     @Test

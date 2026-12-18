@@ -49,8 +49,15 @@ object OverlayPolicy {
         launcherPackages: Set<String>,
         rules: Map<String, AppRuleFlags>,
         callActive: Boolean,
+        rewardGateWaiting: Boolean = false,
     ): OverlayDecision {
         if (callActive) return OverlayDecision.HIDE
+        // Gerbang Reward: user wajib bisa membuka Focus Mode OS /
+        // Pengaturan untuk mematikannya; overlay kunci menyingkir
+        // khusus untuk dua paket itu selama menunggu.
+        if (rewardGateWaiting && foregroundPackage in REWARD_GATE_EXEMPT) {
+            return OverlayDecision.HIDE
+        }
         if (mode == ShuuchuuMode.STANDBY || mode == ShuuchuuMode.REWARD) {
             return OverlayDecision.HIDE
         }
@@ -78,6 +85,12 @@ object OverlayPolicy {
             else -> OverlayDecision.HIDE
         }
     }
+
+    /** Paket yang boleh tampil saat gerbang Reward menunggu. */
+    val REWARD_GATE_EXEMPT = setOf(
+        "com.google.android.apps.wellbeing",
+        "com.android.settings",
+    )
 }
 
 enum class NotificationDecision {

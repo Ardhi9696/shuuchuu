@@ -15,6 +15,7 @@ import com.shuuchuu.app.platform.alarm.SleepAlarmKind
 import com.shuuchuu.app.platform.alarm.SleepCoordinator
 import com.shuuchuu.app.platform.service.DndController
 import com.shuuchuu.app.platform.service.PhaseAlarmController
+import com.shuuchuu.app.core.permission.PermissionIntents
 import com.shuuchuu.app.platform.service.ShuuchuuNotifications
 import com.shuuchuu.app.platform.service.SessionServiceController
 import dagger.hilt.android.AndroidEntryPoint
@@ -263,6 +264,8 @@ class PhaseTransitionReceiver : BroadcastReceiver() {
                             orchestrator.chooseOvertime()
                         ShuuchuuNotifications.ACTION_ALARM_REST ->
                             orchestrator.chooseRest()
+                        ShuuchuuNotifications.ACTION_ALARM_OPEN_FOCUS ->
+                            openFocusModeSettings(context)
                         else -> Log.w(
                             TAG, "Aksi alarm transisi tak dikenal: ${intent.action}",
                         )
@@ -278,6 +281,20 @@ class PhaseTransitionReceiver : BroadcastReceiver() {
                 pendingResult.finish()
             }
         }
+    }
+
+    private fun openFocusModeSettings(context: Context) {
+        for (intent in PermissionIntents.focusModeSettingsIntents(context)) {
+            val launched = runCatching {
+                context.startActivity(
+                    Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.onFailure { error ->
+                Log.w(TAG, "Intent Focus Mode gagal, coba fallback", error)
+            }.isSuccess
+            if (launched) return
+        }
+        Log.e(TAG, "Semua intent Focus Mode OS gagal dibuka")
     }
 
     private companion object {

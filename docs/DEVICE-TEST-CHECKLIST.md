@@ -57,3 +57,5 @@ Jangan menelepon nomor darurat sungguhan untuk D-17.
 | D-34 | Alarm transisi | FOCUS selesai dengan aplikasi di latar + layar mati, volume alarm terdengar | Alarm berbunyi + notifikasi ngambang "Fokus selesai" dengan Oke, Istirahat / Overtime; tekan salah satu, bunyi berhenti |
 | D-35 | Alarm transisi | FOCUS selesai, jangan respons 60 detik | Alarm berhenti ≤30 detik; setelah 60 detik otomatis masuk Istirahat No HP |
 | D-36 | Alarm transisi | Selesaikan REST, REWARD, COOLDOWN (termasuk saat overlay kunci & DND Shuuchuu aktif) | Tiap transisi berbunyi alarm + heads-up fase berikutnya; tombol Oke membisukan; telepon aktif tidak ditimpa bunyi |
+| D-37 | Gerbang Reward | Gerbang Focus aktif, Focus Mode OS ON, selesaikan FOCUS+REST | Alarm + layar "Matikan Focus Mode OS", REWARD belum jalan; tombol membuka Wellbeing tanpa tertutup overlay; matikan Focus, REWARD mulai otomatis + DND pulih |
+| D-38 | Alarm Reward | Selama REWARD buka aplikasi lain / matikan layar sampai timer habis | Alarm langsung bunyi + heads-up "Reward selesai", COOLDOWN mulai otomatis, Oke membisukan |

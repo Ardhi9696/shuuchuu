@@ -35,6 +35,10 @@ data class SessionSnapshot(
     val awaitingFocusDecision: Boolean,
     /** Sisa detik jendela keputusan sebelum otomatis istirahat. */
     val focusDecisionRemainingSec: Long = 0L,
+    /** REST selesai tapi REWARD menunggu Focus Mode OS dimatikan. */
+    val awaitingRewardGate: Boolean = false,
+    /** Sudah berapa detik menunggu gerbang Reward. */
+    val rewardGateWaitSec: Long = 0L,
     val plannedPhaseMs: Long,
 )
 
@@ -100,13 +104,21 @@ class SessionOrchestrator(
     private val preferencesStore: SessionPreferencesDataStore,
     private val clock: ClockProvider,
     private val zoneId: ZoneId,
+    private val focusModeActive: () -> Boolean = { false },
+    private val focusModeAvailable: () -> Boolean = { false },
 ) {
     @Inject
     constructor(
         database: ShuuchuuDatabase,
         preferencesStore: SessionPreferencesDataStore,
         clock: ClockProvider,
-    ) : this(database, preferencesStore, clock, ZoneId.systemDefault())
+        focusModeGateDetector:
+            com.shuuchuu.app.platform.detector.FocusModeGateDetector,
+    ) : this(
+        database, preferencesStore, clock, ZoneId.systemDefault(),
+        focusModeActive = focusModeGateDetector::isFocusModeActive,
+        focusModeAvailable = focusModeGateDetector::isFocusModeAvailable,
+    )
 
     private val timerEngine = TimerEngine(clock)
     private val mutex = Mutex()
@@ -432,6 +444,23 @@ class SessionOrchestrator(
         val prefs = currentPreferences()
         if (prefs.activeMode == ShuuchuuMode.STANDBY) return OrchestratorOutcome.Idle
         val state = activeState(prefs)
+        // Gerbang Reward: REST selesai tapi Focus Mode OS masih ON.
+        // REWARD belum mulai; tunggu sampai terdeteksi OFF (tick
+        // berikutnya langsung transisi + alarm konfirmasi). Batasnya
+        // hard-timeout kunci BR-09 lewat evaluate() di bawah.
+        if (prefs.activeMode == ShuuchuuMode.OFFLINE_REST &&
+            prefs.cycleIndex >= state.cyclesPerBlock &&
+            timerEngine.remainingMs(state) == 0L &&
+            RewardGatePolicy.decide(
+                gateEnabled = prefs.focusModeGateEnabled,
+                focusModeActive = focusModeActive(),
+                focusModeAvailable = focusModeAvailable(),
+            ) == RewardGateDecision.WAIT_FOCUS_OFF &&
+            clock.elapsedRealtimeMs() - prefs.phaseStartElapsedMs <
+            TimerEngine.LOCK_HARD_TIMEOUT_MS
+        ) {
+            return runningOutcome()
+        }
         // Jendela keputusan FOCUS habis tanpa respons: default Oke,
         // otomatis istirahat (alarm transisi ikut berbunyi).
         if (prefs.activeMode == ShuuchuuMode.FOCUS &&
@@ -487,6 +516,23 @@ class SessionOrchestrator(
                         remaining == 0L && !prefs.isOvertime,
                 focusDecisionRemainingSec =
                     PhaseAlarmPolicy.focusDecisionRemainingSec(overtime),
+                awaitingRewardGate = prefs.activeMode ==
+                    ShuuchuuMode.OFFLINE_REST &&
+                    prefs.cycleIndex >= state.cyclesPerBlock &&
+                    remaining == 0L &&
+                    RewardGatePolicy.decide(
+                        gateEnabled = prefs.focusModeGateEnabled,
+                        focusModeActive = focusModeActive(),
+                        focusModeAvailable = focusModeAvailable(),
+                    ) == RewardGateDecision.WAIT_FOCUS_OFF,
+                rewardGateWaitSec = if (prefs.activeMode ==
+                    ShuuchuuMode.OFFLINE_REST && remaining == 0L
+                ) {
+                    ((clock.elapsedRealtimeMs() - prefs.phaseEndElapsedMs) /
+                        1_000L).coerceAtLeast(0L)
+                } else {
+                    0L
+                },
                 plannedPhaseMs =
                     (prefs.phaseEndEpochMs - prefs.phaseStartEpochMs).coerceAtLeast(0L),
             ),

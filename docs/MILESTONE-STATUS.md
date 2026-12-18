@@ -424,3 +424,16 @@ implementasi yang diambil di M0–M6.
   60 detik; overtime terhitung selama menunggu (cap +30 BR-07 dari
   00:00 tetap), tanpa respons otomatis istirahat. Logic murni
   `PhaseAlarmPolicy` + test; orkestrasi diuji timeout/chooseRest.
+- **Gerbang Reward (user 2026-12-18)**: toggle Gerbang Focus aktif +
+  Focus Mode OS masih ON saat OFFLINE_REST selesai menuju REWARD =
+  REWARD tidak mulai sebelum Focus dimatikan. Alarm + layar kunci
+  "Matikan Focus Mode OS" + tombol Buka Focus Mode OS (overlay
+  menyingkir khusus Wellbeing/Pengaturan selama menunggu) + aksi
+  notifikasi; tick 600 ms mendeteksi OFF lalu REWARD mulai otomatis
+  dengan alarm konfirmasi transisi. DND dipulihkan saat REWARD
+  benar-benar mulai. Menunggu ditampilkan detiknya, Emergency Exit
+  tetap ada, batasnya hard-timeout kunci BR-09. Toggle mati atau
+  Focus tidak terdeteksi = REWARD langsung mulai. REST menuju FOCUS
+  siklus Blok berikutnya tidak digerbang. Alarm REWARD selesai →
+  COOLDOWN berbunyi langsung saat timer habis, termasuk dari
+  aplikasi lain/layar mati (service tick).

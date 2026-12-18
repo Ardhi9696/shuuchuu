@@ -48,6 +48,10 @@ class PhaseAlarmController @Inject constructor(
             is OrchestratorOutcome.Running -> {
                 val snapshot = outcome.snapshot
                 when {
+                    snapshot.awaitingRewardGate -> ringRewardGate(
+                        key = "${snapshot.state.blockId}:" +
+                            "${snapshot.state.phaseStartEpochMs}:REWARD_GATE",
+                    )
                     snapshot.awaitingFocusDecision -> ringFocusDecision(
                         key = "${snapshot.state.blockId}:" +
                             "${snapshot.state.phaseStartEpochMs}:FOCUS_DECISION",
@@ -88,6 +92,25 @@ class PhaseAlarmController @Inject constructor(
             ),
         )
         playSoundAndHaptics(ShuuchuuMode.OFFLINE_REST)
+    }
+
+    private fun ringRewardGate(key: String) {
+        if (key == lastAlarmKey) return
+        lastAlarmKey = key
+        ShuuchuuNotifications.notify(
+            context,
+            ShuuchuuNotifications.ID_PHASE_ALARM,
+            ShuuchuuNotifications.phaseAlarmNotification(
+                context = context,
+                title = "Istirahat selesai — matikan Focus Mode dulu",
+                body = "Reward belum mulai. Matikan Focus Mode OS supaya " +
+                    "aplikasi reward tidak tersuspend, lalu Reward " +
+                    "mulai otomatis.",
+                focusDecision = false,
+                rewardGate = true,
+            ),
+        )
+        playSoundAndHaptics(ShuuchuuMode.REWARD)
     }
 
     private fun ringTransition(transition: PhaseTransition) {

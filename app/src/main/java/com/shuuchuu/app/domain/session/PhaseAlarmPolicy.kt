@@ -86,3 +86,39 @@ object PhaseAlarmPolicy {
         }
     }
 }
+
+/** Keputusan gerbang Reward terhadap Focus Mode OS. */
+enum class RewardGateDecision {
+    /** REWARD mulai sekarang. */
+    START_REWARD,
+
+    /** Tunggu Focus Mode OS dimatikan dulu. */
+    WAIT_FOCUS_OFF,
+
+    /** Focus tidak terdeteksi di perangkat ini; lanjut jujur, jangan buntu. */
+    START_UNDETECTABLE,
+}
+
+/**
+ * Gerbang Reward (permintaan user 2026-12-18): cerminan gerbang keras
+ * mulai sesi. Bila gerbang Focus aktif dan Focus Mode OS masih ON saat
+ * OFFLINE_REST selesai, REWARD tidak mulai sebelum Focus dimatikan —
+ * kalau tidak aplikasi reward masih tersuspend (reward bohong).
+ * Menunggu dibatasi hard-timeout kunci BR-09 (30 menit dari awal
+ * OFFLINE_REST) lalu failsafe seperti biasa; Emergency Exit tetap
+ * tersedia selama menunggu. DND Shuuchuu dipulihkan saat REWARD
+ * benar-benar mulai (mode masih OFFLINE_REST selama menunggu).
+ */
+object RewardGatePolicy {
+
+    fun decide(
+        gateEnabled: Boolean,
+        focusModeActive: Boolean,
+        focusModeAvailable: Boolean,
+    ): RewardGateDecision = when {
+        !gateEnabled -> RewardGateDecision.START_REWARD
+        focusModeActive -> RewardGateDecision.WAIT_FOCUS_OFF
+        !focusModeAvailable -> RewardGateDecision.START_UNDETECTABLE
+        else -> RewardGateDecision.START_REWARD
+    }
+}

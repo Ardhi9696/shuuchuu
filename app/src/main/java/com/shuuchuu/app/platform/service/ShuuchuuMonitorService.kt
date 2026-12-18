@@ -308,6 +308,7 @@ class ShuuchuuMonitorService : Service() {
                 .onFailure { Log.e(TAG, "Membaca app_rules gagal", it) }
                 .getOrDefault(emptyMap()),
             callActive = callStateMonitor.isCallActive(),
+            rewardGateWaiting = lastSnapshot?.awaitingRewardGate == true,
         )
         if (decision != OverlayDecision.HIDE &&
             !permissionChecker.canDrawOverlays()

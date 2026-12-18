@@ -24,6 +24,7 @@ object ShuuchuuNotifications {
     const val ACTION_ALARM_ACK = "com.shuuchuu.app.action.ALARM_ACK"
     const val ACTION_ALARM_OVERTIME = "com.shuuchuu.app.action.ALARM_OVERTIME"
     const val ACTION_ALARM_REST = "com.shuuchuu.app.action.ALARM_REST"
+    const val ACTION_ALARM_OPEN_FOCUS = "com.shuuchuu.app.action.ALARM_OPEN_FOCUS"
 
     const val ID_FOREGROUND = 1001
     const val ID_SLEEP_REMINDER = 1002
@@ -154,6 +155,7 @@ object ShuuchuuNotifications {
         title: String,
         body: String,
         focusDecision: Boolean,
+        rewardGate: Boolean = false,
     ): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_ALARM)
             .setSmallIcon(R.drawable.ic_stat_shuuchuu)
@@ -165,7 +167,16 @@ object ShuuchuuNotifications {
             .setAutoCancel(true)
             .setContentIntent(mainActivityIntent(context))
             .setDeleteIntent(alarmActionIntent(context, ACTION_ALARM_ACK, 21))
-        if (focusDecision) {
+        if (rewardGate) {
+            builder.addAction(
+                0, "Buka Focus Mode OS",
+                alarmActionIntent(context, ACTION_ALARM_OPEN_FOCUS, 24),
+            )
+            builder.addAction(
+                0, "Oke",
+                alarmActionIntent(context, ACTION_ALARM_ACK, 21),
+            )
+        } else if (focusDecision) {
             builder.addAction(
                 0, "Oke, Istirahat",
                 alarmActionIntent(context, ACTION_ALARM_REST, 22),
