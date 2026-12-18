@@ -29,7 +29,7 @@ class ShuuchuuStateMachineTest {
         while (current != ShuuchuuMode.STANDBY) {
             val next = ShuuchuuStateMachine.nextModeAfterTimerFinished(
                 current, cycleIndex = 1, cyclesPerBlock = 1,
-            ) ?: fail("Tidak ada kelanjutan dari $current")
+            ) ?: throw AssertionError("Tidak ada kelanjutan dari $current")
             assertAllowed(
                 ShuuchuuStateMachine.evaluate(
                     current, next, TransitionTrigger.PHASE_TIMER_FINISHED,
