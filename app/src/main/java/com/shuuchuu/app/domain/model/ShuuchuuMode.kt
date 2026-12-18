@@ -48,3 +48,25 @@ enum class ThemeMode {
             entries.firstOrNull { it.name == name } ?: DARK
     }
 }
+
+/**
+ * Kebijakan tema murni (satu sumber kebenaran untuk onboarding, root
+ * Activity, dan tab Aturan): nilai tersimpan menang; pengguna baru /
+ * setelah Hapus Semua Data (kunci tema kosong) selalu mulai Sumi
+ * (DARK). Chip terpilih, tema yang tampil, dan nilai tersimpan membaca
+ * nilai yang sama sehingga tidak bisa saling menyimpang.
+ */
+object ThemeSelectionPolicy {
+
+    /** Tema awal onboarding dari nama tersimpan; kosong/aneh = Sumi. */
+    fun initialTheme(storedName: String?): ThemeMode =
+        ThemeMode.fromStoredName(storedName)
+
+    /** Apakah tema gelap yang ditampilkan untuk [mode] saat ini. */
+    fun resolveDarkTheme(mode: ThemeMode, systemInDarkTheme: Boolean): Boolean =
+        when (mode) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM -> systemInDarkTheme
+        }
+}

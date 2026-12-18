@@ -77,7 +77,8 @@ fun ShuuchuuApp(viewModel: ShuuchuuViewModel) {
 
             !state.onboardingCompleted && state.active == null ->
                 OnboardingScreen(
-                    initialTheme = state.preferences.themeMode,
+                    theme = state.preferences.themeMode,
+                    onThemeChange = viewModel::setThemeMode,
                     initialTargetMin = state.preferences.dailyFocusTargetMin,
                     permissionStatus = state.permissionStatus,
                     onRequestPermission = viewModel::requestPermission,

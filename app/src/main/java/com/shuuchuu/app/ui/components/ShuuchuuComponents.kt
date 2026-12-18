@@ -58,7 +58,11 @@ fun ShuuchuuCard(
     }
 }
 
-/** Pilihan chip satu baris (tema, target harian). */
+/**
+ * Pilihan chip satu baris (tema, target harian, durasi kunci tidur).
+ * Semua chip berbobot sama dan label satu baris tanpa membungkus di
+ * tengah kata, pada lebar HP umum maupun font scale besar.
+ */
 @Composable
 fun <T> ChoiceChips(
     options: List<Pair<T, String>>,
@@ -67,15 +71,24 @@ fun <T> ChoiceChips(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.sm),
     ) {
         options.forEach { (value, label) ->
             FilterChip(
                 selected = value == selected,
                 onClick = { onSelect(value) },
-                label = { Text(label) },
+                label = {
+                    Text(
+                        text = label,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
                 colors = shuuchuuChipColors(),
+                modifier = Modifier.weight(1f),
             )
         }
     }

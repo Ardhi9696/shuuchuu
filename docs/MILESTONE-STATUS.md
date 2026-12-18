@@ -382,3 +382,22 @@ implementasi yang diambil di M0–M6.
 - M4 di perangkat fisik: kemulusan heatmap 365 hari + ketuk sel,
   akurasi screen time UsageEvents per OEM, daftar aplikasi besar di
   APP LIST, dan rollup WorkManager saat perangkat lama tidak dibuka.
+
+## Perbaikan tema onboarding live-apply (2026-12-18, screenshot perangkat)
+
+- Akar bug "baru mulai udah darkmode, chip Sistem terpilih, gak auto
+  berubah": tema onboarding adalah state lokal terpisah dari preferensi
+  yang diterapkan root Activity, jadi chip terpilih, tema tampil, dan
+  nilai tersimpan bisa saling menyimpang dan mengetuk chip tidak
+  mengubah tampilan sampai onboarding selesai. Sekarang satu sumber
+  kebenaran: chip membaca `preferences.themeMode`, ketukan langsung
+  menerapkan ke state UI (live preview di onboarding dan section Tema
+  Aturan) sekaligus menyimpan nilai yang sama; `completeOnboarding`
+  tidak lagi menerima tema sehingga jalur Lewati tidak bisa menyimpan
+  nilai lain. Pengguna baru / setelah wipe (kunci tema kosong) mulai
+  Sumi via `ThemeSelectionPolicy.initialTheme`; preferensi tersimpan
+  pengguna lama menang. Ada unit test kebijakannya.
+- Chip pilihan (`ChoiceChips`: tema, target harian, durasi kunci
+  tidur) kini berbobot sama (`weight(1f)`) dengan label satu baris
+  tanpa membungkus di tengah kata ("Sist/em" hilang); label tema
+  onboarding dipendekkan jadi Sumi/Washi/Sistem.

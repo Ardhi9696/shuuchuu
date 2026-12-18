@@ -20,7 +20,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,19 +46,19 @@ import com.shuuchuu.app.ui.permissions.RestrictedSettingsHint
  */
 @Composable
 fun OnboardingScreen(
-    initialTheme: ThemeMode,
+    theme: ThemeMode,
+    onThemeChange: (ThemeMode) -> Unit,
     initialTargetMin: Int,
     permissionStatus: PermissionStatus,
     onRequestPermission: (PermissionKind) -> Unit,
-    onFinish: (ThemeMode, Int) -> Unit,
+    onFinish: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var page by remember { mutableIntStateOf(0) }
-    // Kunci remember pada nilai awal: pengguna baru selalu mulai dari
-    // default Sumi (DARK) dan tidak mewarisi tema lama setelah
-    // Hapus Semua Data; pilihan user di slide tidak ter-reset karena
-    // initialTheme tidak berubah selama onboarding berjalan.
-    var theme by remember(initialTheme) { mutableStateOf(initialTheme) }
+    // Tema bukan state lokal: [theme] adalah nilai preferensi yang sama
+    // dengan yang diterapkan root Activity, dan mengetuk chip langsung
+    // menerapkannya (live preview) sekaligus menyimpannya. Pengguna
+    // baru / setelah wipe nilai itu Sumi (DARK) dari default DataStore.
     var target by remember(initialTargetMin) { mutableIntStateOf(initialTargetMin) }
 
     Surface(
@@ -86,7 +85,7 @@ fun OnboardingScreen(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 TextButton(
-                    onClick = { onFinish(theme, target) },
+                    onClick = { onFinish(target) },
                     modifier = Modifier.semantics {
                         contentDescription = "Lewati onboarding, pakai timer dasar"
                     },
@@ -99,7 +98,7 @@ fun OnboardingScreen(
                 0 -> SlideSiklus()
                 1 -> SlideTemaTarget(
                     theme = theme,
-                    onTheme = { theme = it },
+                    onTheme = onThemeChange,
                     target = target,
                     onTarget = { target = it },
                 )
@@ -125,7 +124,7 @@ fun OnboardingScreen(
 
             Button(
                 onClick = {
-                    if (page < 3) page++ else onFinish(theme, target)
+                    if (page < 3) page++ else onFinish(target)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -143,7 +142,7 @@ fun OnboardingScreen(
                 }
             }
             TextButton(
-                onClick = { onFinish(theme, target) },
+                onClick = { onFinish(target) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Lewati dulu, pakai timer dasar")
@@ -206,8 +205,8 @@ private fun SlideTemaTarget(
             Text("Tema", style = MaterialTheme.typography.titleMedium)
             ChoiceChips(
                 options = listOf(
-                    ThemeMode.DARK to "Sumi (Gelap)",
-                    ThemeMode.LIGHT to "Washi (Terang)",
+                    ThemeMode.DARK to "Sumi",
+                    ThemeMode.LIGHT to "Washi",
                     ThemeMode.SYSTEM to "Sistem",
                 ),
                 selected = theme,

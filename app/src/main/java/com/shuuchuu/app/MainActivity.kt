@@ -9,7 +9,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.shuuchuu.app.core.designsystem.ShuuchuuTheme
-import com.shuuchuu.app.domain.model.ThemeMode
+import com.shuuchuu.app.domain.model.ThemeSelectionPolicy
 import com.shuuchuu.app.ui.ShuuchuuApp
 import com.shuuchuu.app.ui.ShuuchuuViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -29,11 +29,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val state by viewModel.uiState.collectAsState()
-            val darkTheme = when (state.preferences.themeMode) {
-                ThemeMode.DARK -> true
-                ThemeMode.LIGHT -> false
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-            }
+            val darkTheme = ThemeSelectionPolicy.resolveDarkTheme(
+                mode = state.preferences.themeMode,
+                systemInDarkTheme = isSystemInDarkTheme(),
+            )
             ShuuchuuTheme(darkTheme = darkTheme) {
                 ShuuchuuApp(viewModel)
             }

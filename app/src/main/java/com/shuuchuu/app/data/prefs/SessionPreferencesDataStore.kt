@@ -11,6 +11,7 @@ import com.shuuchuu.app.domain.engine.PhaseAnchors
 import com.shuuchuu.app.domain.model.ActiveSessionState
 import com.shuuchuu.app.domain.model.ShuuchuuMode
 import com.shuuchuu.app.domain.model.ThemeMode
+import com.shuuchuu.app.domain.model.ThemeSelectionPolicy
 import com.shuuchuu.app.domain.model.validatePrepareSleepMinutes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -354,7 +355,7 @@ internal fun Preferences.toSessionPreferences(): SessionPreferences {
         focusModeGateEnabled = this[keys.FOCUS_MODE_GATE_ENABLED] ?: defaults.focusModeGateEnabled,
         flipPhoneEnabled = this[keys.FLIP_PHONE_ENABLED] ?: defaults.flipPhoneEnabled,
         dndEnabled = this[keys.DND_ENABLED] ?: defaults.dndEnabled,
-        themeMode = ThemeMode.fromStoredName(this[keys.THEME_MODE]),
+        themeMode = ThemeSelectionPolicy.initialTheme(this[keys.THEME_MODE]),
         onboardingCompleted = this[keys.ONBOARDING_COMPLETED] ?: defaults.onboardingCompleted,
         lastUsageRollupDate = this[keys.LAST_USAGE_ROLLUP_DATE] ?: defaults.lastUsageRollupDate,
         softCapNotifiedDate = this[keys.SOFT_CAP_NOTIFIED_DATE] ?: defaults.softCapNotifiedDate,

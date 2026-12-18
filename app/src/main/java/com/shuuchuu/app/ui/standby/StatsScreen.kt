@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.shuuchuu.app.core.designsystem.ShuuchuuHeatmap
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
 import com.shuuchuu.app.data.repository.SessionLogEntry
-import com.shuuchuu.app.domain.model.ThemeMode
+import com.shuuchuu.app.domain.model.ThemeSelectionPolicy
 import com.shuuchuu.app.domain.stats.DaySummary
 import com.shuuchuu.app.domain.stats.RangeAggregate
 import com.shuuchuu.app.domain.stats.StatsLogic
@@ -73,11 +73,10 @@ fun StatsTab(
     var period by remember { mutableStateOf(StatsPeriod.HARIAN) }
     val today = remember { LocalDate.now() }
     val prefs = state.preferences
-    val darkTheme = when (prefs.themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
+    val darkTheme = ThemeSelectionPolicy.resolveDarkTheme(
+        mode = prefs.themeMode,
+        systemInDarkTheme = isSystemInDarkTheme(),
+    )
 
     TabScaffold(title = "Statistik") {
         Row(

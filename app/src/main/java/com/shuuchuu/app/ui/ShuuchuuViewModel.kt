@@ -237,10 +237,24 @@ class ShuuchuuViewModel @Inject constructor(
 
     // -- Onboarding & preferensi ----------------------------------------
 
-    fun completeOnboarding(themeMode: ThemeMode, dailyTargetMin: Int) {
+    /**
+     * Selesaikan onboarding. Tema TIDAK diteruskan di sini: pilihan chip
+     * tema sudah diterapkan + tersimpan live lewat [setThemeMode] saat
+     * diketuk, jadi jalur Lanjut/Lewati tidak bisa menyimpan nilai lain
+     * dari yang sedang tampil.
+     */
+    fun completeOnboarding(dailyTargetMin: Int) {
+        // Optimistis agar UI langsung pindah tanpa kedip onboarding.
+        _uiState.update {
+            it.copy(
+                preferences = it.preferences.copy(
+                    dailyFocusTargetMin = dailyTargetMin,
+                    onboardingCompleted = true,
+                ),
+            )
+        }
         viewModelScope.launch {
             runCatching {
-                preferencesStore.setThemeMode(themeMode)
                 preferencesStore.setDailyFocusTargetMin(dailyTargetMin)
                 preferencesStore.setOnboardingCompleted(true)
             }.onFailure { error ->
@@ -250,10 +264,24 @@ class ShuuchuuViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Ganti tema dengan live-apply: state UI (yang dibaca root Activity
+     * untuk tema tampil dan chip untuk status terpilih) diperbarui saat
+     * itu juga, lalu nilai yang sama disimpan ke DataStore. Berlaku di
+     * onboarding maupun section Tema tab Aturan.
+     */
     fun setThemeMode(themeMode: ThemeMode) {
+        _uiState.update {
+            it.copy(preferences = it.preferences.copy(themeMode = themeMode))
+        }
         viewModelScope.launch {
             runCatching { preferencesStore.setThemeMode(themeMode) }
-                .onFailure { Log.e(TAG, "Mengganti tema gagal", it) }
+                .onFailure { error ->
+                    Log.e(TAG, "Mengganti tema gagal", error)
+                    _uiState.update {
+                        it.copy(banner = "Tema gagal disimpan: ${error.message}")
+                    }
+                }
         }
     }
 
