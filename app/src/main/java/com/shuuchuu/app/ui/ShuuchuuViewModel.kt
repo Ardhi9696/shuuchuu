@@ -501,7 +501,7 @@ class ShuuchuuViewModel @Inject constructor(
             }.onSuccess {
                 refreshHomeData()
                 _uiState.update {
-                    it.copy(banner = "Preset kustom "${preset.name}" dihapus.")
+                    it.copy(banner = "Preset kustom \"${preset.name}\" dihapus.")
                 }
             }.onFailure { error ->
                 Log.e(TAG, "Menghapus preset gagal", error)
