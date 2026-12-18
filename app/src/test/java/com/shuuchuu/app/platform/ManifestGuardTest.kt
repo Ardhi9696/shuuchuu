@@ -40,13 +40,23 @@ class ManifestGuardTest {
             "android.permission.READ_CALL_LOG",
             "android.permission.READ_CONTACTS",
         )
-        // Tidak ada tag tools:node="remove" (warning manifest merger
-        // tiap build); penjaga merged manifest adalah
+        // Tag tools:node="remove" hanya untuk ACCESS_NETWORK_STATE
+        // (dibawa WorkManager, terbukti perlu); izin terlarang lain
+        // tidak dibawa library dan tag remove-nya hanya memicu warning
+        // manifest merger. Penjaga merged manifest adalah
         // scripts/verify-release-manifest.py di CI yang gagal bila
         // library menyelipkan izin terlarang. Di source, deklarasi
         // uses-permission izin terlarang dilarang mutlak.
+        assertTrue(
+            "Penjaga remove ACCESS_NETWORK_STATE hilang",
+            manifest.lines().any {
+                it.contains("android.permission.ACCESS_NETWORK_STATE") &&
+                    it.contains("tools:node=\"remove\"")
+            },
+        )
         val declaredLines = manifest.lines()
             .filter { it.contains("<uses-permission") }
+            .filterNot { it.contains("tools:node=\"remove\"") }
         forbidden.forEach { permission ->
             assertFalse(
                 "Izin terlarang $permission dideklarasikan di manifest",

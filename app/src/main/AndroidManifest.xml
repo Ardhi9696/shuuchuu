@@ -17,16 +17,19 @@
 
     <!--
       Penjaga merged manifest (TC-PV-05): izin terlarang v1.0 (INTERNET,
-      ACCESS_NETWORK_STATE, QUERY_ALL_PACKAGES, BIND_ACCESSIBILITY_SERVICE,
-      BIND_DEVICE_ADMIN) tidak dideklarasikan di sini. Tag
-      tools:node="remove" sengaja tidak dipakai: manifest merger
-      memperingatkan tiap build saat tidak ada deklarasi library yang
-      dicabut. Sebagai gantinya CI (android.yml + release.yml) menjalankan
+      QUERY_ALL_PACKAGES, BIND_ACCESSIBILITY_SERVICE, BIND_DEVICE_ADMIN)
+      tidak dideklarasikan di sini dan tidak dibawa library mana pun,
+      jadi tag tools:node="remove" untuknya hanya memicu warning
+      manifest merger tiap build. ACCESS_NETWORK_STATE berbeda: ia
+      dibawa WorkManager, jadi tag remove-nya dipertahankan (terbukti
+      perlu: tanpa tag ini merged manifest kotor dan CI gagal). CI
+      (android.yml + release.yml) menjalankan
       scripts/verify-release-manifest.py atas merged manifest release dan
       GAGAL bila izin terlarang/tidak terdokumentasi masuk dari library,
       plus ManifestGuardTest melarang deklarasinya di source. Build yang
       kotor tidak pernah jadi artifact rilis.
     -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Pola getar perpindahan fase + peringatan flip. -->
     <uses-permission android:name="android.permission.VIBRATE" />

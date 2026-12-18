@@ -100,7 +100,7 @@ TC-PV-05 (merged manifest release bersih, dicek CI tiap push).
 | TC-PV-02 | P0 | Perangkat | `degradasi tanpa usage access...`, `BR-12 status izin inti dan degradasi`; cabut izin nyata = D-25 |
 | TC-PV-03 | P0 | Otomatis | `wipeMembersihkanEnamTabelDanDataStore`, `wipeMengosongkanDataTapiMempertahankanPresetBawaan` |
 | TC-PV-04 | P1 | Perangkat | `TimeZoneChangeReceiver` menjadwalkan ulang (audit); ganti zona nyata = D-26 |
-| TC-PV-05 | P0 | Otomatis | CI job release (android.yml + release.yml): `scripts/verify-release-manifest.py` atas merged manifest bundle R8 gagal bila izin terlarang/tidak terdokumentasi masuk dari library; `izin terlarang v1 tidak dideklarasikan` melarang deklarasi di source (tag `tools:node="remove"` dilepas 1.0.1 karena warning manifest merger) |
+| TC-PV-05 | P0 | Otomatis | CI job release (android.yml + release.yml): `scripts/verify-release-manifest.py` atas merged manifest bundle R8 gagal bila izin terlarang/tidak terdokumentasi masuk dari library; `izin terlarang v1 tidak dideklarasikan` melarang deklarasi di source (tag `tools:node="remove"` hanya dipertahankan untuk ACCESS_NETWORK_STATE dari WorkManager; empat izin lain dilepas 1.0.1 karena warning manifest merger) |
 
 ## Non-fungsional (Dok. 06 §6.8)
 
