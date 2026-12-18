@@ -6,6 +6,22 @@ Android, dan hasil tiap baris. Build yang diuji: APK/AAB release
 (R8) dari CI atau build lokal bertanda tangan (docs/RELEASING.md).
 Jangan menelepon nomor darurat sungguhan untuk D-17.
 
+## Langkah 0 — Install sideload (APK debug)
+
+1. Bila Play Protect memblokir: tap **Detail selengkapnya / More
+   details** → **Tetap install / Install anyway**.
+2. Toggle **Usage Access** dan **Notification Access** akan abu-abu
+   bertuliskan "Controlled by Restricted Setting" — ini gerbang
+   Android untuk aplikasi sideload, bukan bug. Buka **Pengaturan >
+   Aplikasi > Shuuchuu > menu ⋮ (kanan atas) > Izinkan pengaturan
+   terbatas / Allow restricted settings**, konfirmasi PIN/pola bila
+   diminta, lalu kembali ke Shuuchuu dan aktifkan kedua izin itu.
+   Panduan yang sama tampil di slide izin onboarding, tab Aturan,
+   dan dialog disclosure kedua izin, lengkap dengan tombol pintas
+   **Buka Info Aplikasi**.
+3. Izin lain (overlay, alarm tepat waktu, DND, notifikasi, telepon)
+   tidak kena gerbang ini.
+
 | ID | TC | Langkah | Hasil diharapkan |
 |---|---|---|---|
 | D-03 | SM-03, TM-06 | Aktifkan 3 izin inti. Mulai Anti-Mager, masuk OFFLINE_REST, tekan Home & buka aplikasi lain. Ulangi di COOLDOWN dan Prepare Sleep manual | Overlay hitam #000 menutup aplikasi lain di 3 mode; timer tetap jalan; selesai fase overlay lepas sendiri |

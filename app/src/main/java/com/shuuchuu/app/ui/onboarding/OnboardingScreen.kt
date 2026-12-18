@@ -37,6 +37,7 @@ import com.shuuchuu.app.ui.components.ShuuchuuCard
 import com.shuuchuu.app.domain.oslogic.PermissionKind
 import com.shuuchuu.app.domain.oslogic.PermissionStatus
 import com.shuuchuu.app.ui.permissions.PermissionStatusRow
+import com.shuuchuu.app.ui.permissions.RestrictedSettingsHint
 
 /**
  * Onboarding 4 slide: pengenalan siklus, tema + target, cara kerja
@@ -307,6 +308,11 @@ private fun SlideIzin(
                 status = permissionStatus,
                 onRequest = onRequestPermission,
             )
+        }
+        if (!permissionStatus.isGranted(PermissionKind.USAGE_ACCESS) ||
+            !permissionStatus.isGranted(PermissionKind.NOTIFICATION_ACCESS)
+        ) {
+            RestrictedSettingsHint()
         }
         Text(
             text = "Shuuchuu tidak mendeklarasikan izin INTERNET: nol " +

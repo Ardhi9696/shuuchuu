@@ -174,6 +174,16 @@ object PermissionIntents {
         else -> null
     }
 
+    /**
+     * Layar App info Shuuchuu: tempat menu ⋮ > "Izinkan pengaturan
+     * terbatas" untuk membuka gerbang Restricted Setting sideload
+     * pada Usage Access & Notification Access.
+     */
+    fun appDetailsSettingsIntent(context: Context): Intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${context.packageName}"),
+    )
+
     /** Panduan baterai OEM: daftar pengecualian optimasi baterai. */
     fun batteryOptimizationSettingsIntent(): Intent =
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)

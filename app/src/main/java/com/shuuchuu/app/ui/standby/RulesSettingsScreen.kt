@@ -55,6 +55,7 @@ import com.shuuchuu.app.ui.components.ShuuchuuCard
 import com.shuuchuu.app.ui.home.cycleSummary
 import com.shuuchuu.app.ui.home.presetBaseExp
 import com.shuuchuu.app.ui.permissions.PermissionStatusRow
+import com.shuuchuu.app.ui.permissions.RestrictedSettingsHint
 
 /**
  * Tab Aturan & Pengaturan M4: APP LIST 3 filter + auto-suggest +
@@ -355,6 +356,15 @@ fun RulesTab(
                             status = state.permissionStatus,
                             onRequest = onRequestPermission,
                         )
+                    }
+                    if (!state.permissionStatus.isGranted(
+                            PermissionKind.USAGE_ACCESS,
+                        ) ||
+                        !state.permissionStatus.isGranted(
+                            PermissionKind.NOTIFICATION_ACCESS,
+                        )
+                    ) {
+                        RestrictedSettingsHint()
                     }
                     if (!state.permissionStatus.isGranted(PermissionKind.EXACT_ALARM)) {
                         Text(

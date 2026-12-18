@@ -232,6 +232,17 @@ enum class PermissionKind(val isCore: Boolean) {
     PHONE_STATE(isCore = false),
 }
 
+/**
+ * True bila toggle izin ini bisa abu-abu karena Android "Restricted
+ * Setting" pada aplikasi sideload (temuan uji perangkat 2026-12-18):
+ * Usage Access dan Notification Access. Pengguna harus membuka
+ * App info > menu ⋮ > "Izinkan pengaturan terbatas" terlebih dahulu.
+ * Izin lain (overlay, alarm, DND, runtime) tidak kena gerbang ini.
+ */
+val PermissionKind.needsRestrictedSettingsHint: Boolean
+    get() = this == PermissionKind.USAGE_ACCESS ||
+        this == PermissionKind.NOTIFICATION_ACCESS
+
 /** Snapshot status izin; degradasi dihitung murni dari sini. */
 data class PermissionStatus(
     val granted: Map<PermissionKind, Boolean> = emptyMap(),

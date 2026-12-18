@@ -10,13 +10,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import android.util.Log
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
+import com.shuuchuu.app.core.permission.PermissionIntents
 import com.shuuchuu.app.domain.oslogic.PermissionKind
 import com.shuuchuu.app.domain.oslogic.PermissionStatus
+import com.shuuchuu.app.domain.oslogic.needsRestrictedSettingsHint
 
 /** Teks prominent disclosure per izin (microcopy Dok. 05 §5.4). */
 data class PermissionDisclosure(
@@ -105,6 +109,45 @@ fun permissionShortDescription(kind: PermissionKind): String = when (kind) {
     PermissionKind.PHONE_STATE -> "Overlay menyingkir saat telepon (opsional)"
 }
 
+/** Panduan gerbang Restricted Setting Android untuk aplikasi sideload. */
+const val RESTRICTED_SETTINGS_HINT: String =
+    "Jika tombolnya abu-abu (Restricted Setting): buka Pengaturan > " +
+        "Aplikasi > Shuuchuu > menu ⋮ > Izinkan pengaturan terbatas, " +
+        "lalu kembali ke sini."
+
+/**
+ * Teks panduan Restricted Setting + pintasan ke App info Shuuchuu
+ * (tempat menu ⋮ berada). Hanya untuk Usage Access & Notification
+ * Access; tampilkan bila salah satunya belum aktif.
+ */
+@Composable
+fun RestrictedSettingsHint() {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(ShuuchuuSpacing.xs)) {
+        Text(
+            text = RESTRICTED_SETTINGS_HINT,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        PermissionIntents.appDetailsSettingsIntent(context),
+                    )
+                }.onFailure { error ->
+                    Log.e("PermissionUi", "Membuka App info gagal", error)
+                }
+            },
+            modifier = Modifier.semantics {
+                contentDescription = "Buka info aplikasi Shuuchuu"
+            },
+        ) {
+            Text("Buka Info Aplikasi")
+        }
+    }
+}
+
 /**
  * Dialog prominent disclosure: WAJIB tampil sebelum layar pengaturan
  * OS dibuka (BR-12). User selalu bisa menolak dan tetap memakai
@@ -126,6 +169,9 @@ fun PermissionDisclosureDialog(
                     text = disclosure.description,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (kind.needsRestrictedSettingsHint) {
+                    RestrictedSettingsHint()
+                }
                 Text(
                     text = "Timer dasar tetap berjalan penuh tanpa izin ini.",
                     style = MaterialTheme.typography.bodyMedium,

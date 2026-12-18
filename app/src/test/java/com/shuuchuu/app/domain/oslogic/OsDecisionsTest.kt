@@ -266,4 +266,25 @@ class OsDecisionsTest {
         assertTrue(core.missingCore.isEmpty())
         assertFalse(core.isGranted(PermissionKind.DND_ACCESS))
     }
+
+    @Test
+    fun `hint Restricted Setting hanya usage dan notifikasi`() {
+        // Temuan uji perangkat 2026-12-18: sideload membuat toggle
+        // dua izin ini abu-abu "Controlled by Restricted Setting".
+        assertTrue(PermissionKind.USAGE_ACCESS.needsRestrictedSettingsHint)
+        assertTrue(
+            PermissionKind.NOTIFICATION_ACCESS.needsRestrictedSettingsHint,
+        )
+        PermissionKind.entries
+            .filter {
+                it != PermissionKind.USAGE_ACCESS &&
+                    it != PermissionKind.NOTIFICATION_ACCESS
+            }
+            .forEach { kind ->
+                assertFalse(
+                    "$kind tidak kena Restricted Setting",
+                    kind.needsRestrictedSettingsHint,
+                )
+            }
+    }
 }
