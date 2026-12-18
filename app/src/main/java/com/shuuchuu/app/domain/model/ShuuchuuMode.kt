@@ -45,20 +45,21 @@ enum class ThemeMode {
 
     companion object {
         fun fromStoredName(name: String?): ThemeMode =
-            entries.firstOrNull { it.name == name } ?: DARK
+            entries.firstOrNull { it.name == name } ?: SYSTEM
     }
 }
 
 /**
  * Kebijakan tema murni (satu sumber kebenaran untuk onboarding, root
  * Activity, dan tab Aturan): nilai tersimpan menang; pengguna baru /
- * setelah Hapus Semua Data (kunci tema kosong) selalu mulai Sumi
- * (DARK). Chip terpilih, tema yang tampil, dan nilai tersimpan membaca
+ * setelah Hapus Semua Data (kunci tema kosong) selalu mulai Sistem
+ * (mengikuti perangkat; keputusan user 2026-12-18, menggantikan
+ * default Sumi). Chip terpilih, tema yang tampil, dan nilai tersimpan membaca
  * nilai yang sama sehingga tidak bisa saling menyimpang.
  */
 object ThemeSelectionPolicy {
 
-    /** Tema awal onboarding dari nama tersimpan; kosong/aneh = Sumi. */
+    /** Tema awal onboarding dari nama tersimpan; kosong/aneh = Sistem. */
     fun initialTheme(storedName: String?): ThemeMode =
         ThemeMode.fromStoredName(storedName)
 

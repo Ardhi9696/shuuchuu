@@ -36,6 +36,7 @@ import com.shuuchuu.app.platform.alarm.PrepareSleepScheduler
 import com.shuuchuu.app.platform.detector.FocusModeGateDetector
 import com.shuuchuu.app.platform.detector.InstalledApp
 import com.shuuchuu.app.platform.detector.InstalledAppsProvider
+import com.shuuchuu.app.platform.service.PhaseAlarmController
 import com.shuuchuu.app.platform.service.SessionServiceController
 import com.shuuchuu.app.platform.worker.DailyUsageRollupWorker
 import com.shuuchuu.app.platform.worker.UsageRollupCoordinator
@@ -116,6 +117,7 @@ class ShuuchuuViewModel @Inject constructor(
     private val installedAppsProvider: InstalledAppsProvider,
     private val usageRollupCoordinator: UsageRollupCoordinator,
     private val prepareSleepScheduler: PrepareSleepScheduler,
+    private val phaseAlarmController: PhaseAlarmController,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
@@ -188,6 +190,7 @@ class ShuuchuuViewModel @Inject constructor(
     }
 
     private fun handleOutcome(outcome: OrchestratorOutcome) {
+        phaseAlarmController.onOutcome(outcome)
         when (outcome) {
             OrchestratorOutcome.Idle ->
                 _uiState.update { it.copy(active = null) }
@@ -768,9 +771,20 @@ class ShuuchuuViewModel @Inject constructor(
         launchAction { orchestrator.startPrepareSleep(duration) }
     }
 
-    fun chooseOvertime() = launchAction { orchestrator.chooseOvertime() }
+    fun chooseOvertime() {
+        phaseAlarmController.stopAlarm()
+        launchAction { orchestrator.chooseOvertime() }
+    }
 
-    fun finishEarly() = launchAction { orchestrator.finishEarly() }
+    fun chooseRest() {
+        phaseAlarmController.stopAlarm()
+        launchAction { orchestrator.chooseRest() }
+    }
+
+    fun finishEarly() {
+        phaseAlarmController.stopAlarm()
+        launchAction { orchestrator.finishEarly() }
+    }
 
     fun emergencyExit() = launchAction { orchestrator.emergencyExit() }
 

@@ -79,6 +79,9 @@ class ShuuchuuMonitorService : Service() {
     @Inject
     lateinit var phaseAlarmScheduler: PhaseAlarmScheduler
 
+    @Inject
+    lateinit var phaseAlarmController: PhaseAlarmController
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var loopJob: Job? = null
     private var screenOn = true
@@ -218,6 +221,8 @@ class ShuuchuuMonitorService : Service() {
     }
 
     private fun handleOutcome(outcome: OrchestratorOutcome) {
+        // Alarm transisi + keputusan FOCUS (dedupe di controller).
+        phaseAlarmController.onOutcome(outcome)
         when (outcome) {
             OrchestratorOutcome.Idle -> {
                 lastSnapshot = null

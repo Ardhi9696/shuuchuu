@@ -44,6 +44,7 @@ fun ActiveSessionScreen(
     snapshot: SessionSnapshot,
     onFinishEarly: () -> Unit,
     onChooseOvertime: () -> Unit,
+    onChooseRest: () -> Unit = onFinishEarly,
     modifier: Modifier = Modifier,
 ) {
     val mode = snapshot.state.mode
@@ -108,8 +109,10 @@ fun ActiveSessionScreen(
             Text(
                 text = when {
                     snapshot.awaitingFocusDecision ->
-                        "Waktu fokus selesai. Lanjut overtime untuk menjaga " +
-                            "flow, atau masuk jeda No HP sekarang?"
+                        "Waktu fokus selesai. Oke masuk jeda No HP, atau " +
+                            "lanjut overtime? Tanpa pilihan, otomatis " +
+                            "istirahat dalam " +
+                            "${snapshot.focusDecisionRemainingSec} detik."
                     overtimeActive ->
                         "Overtime berjalan, maksimal +30:00 lalu otomatis " +
                             "masuk jeda. Menit overtime tetap memberi EXP."
@@ -134,18 +137,18 @@ fun ActiveSessionScreen(
             when {
                 snapshot.awaitingFocusDecision -> {
                     Button(
+                        onClick = onChooseRest,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text("Oke, Istirahat")
+                    }
+                    OutlinedButton(
                         onClick = onChooseOvertime,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         shape = MaterialTheme.shapes.medium,
                     ) {
-                        Text("Lanjut Overtime")
-                    }
-                    OutlinedButton(
-                        onClick = onFinishEarly,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text("Masuk Jeda No HP")
+                        Text("Overtime")
                     }
                 }
                 isFocus -> {

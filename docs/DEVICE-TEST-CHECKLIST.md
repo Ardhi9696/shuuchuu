@@ -53,3 +53,7 @@ Jangan menelepon nomor darurat sungguhan untuk D-17.
 | D-30 | §6.8 | Catat % baterai Shuuchuu di Pengaturan setelah 24 jam standby & setelah FOCUS 60 menit layar mati | Standby ~0%; sesi < 3% di atas baseline |
 | D-31 | §6.8 | Di ruang gelap, OFFLINE_REST di layar OLED | Latar hitam pekat menyatu bezel; layar mati sendiri sesuai timeout sistem |
 | D-32 | §6.8 | TalkBack menyala: jelajahi 4 tab, mulai sesi, Emergency Exit. Lalu font sistem 1,5× dan 2,0× di lebar 360dp | Semua kontrol berlabel Indonesia jelas; tidak ada teks terpotong/tumpang tindih |
+| D-33 | Alarm transisi | Install bersih: onboarding slide tema | Chip Sistem terpilih, tampilan mengikuti perangkat; ketuk Sumi/Washi berubah saat itu juga |
+| D-34 | Alarm transisi | FOCUS selesai dengan aplikasi di latar + layar mati, volume alarm terdengar | Alarm berbunyi + notifikasi ngambang "Fokus selesai" dengan Oke, Istirahat / Overtime; tekan salah satu, bunyi berhenti |
+| D-35 | Alarm transisi | FOCUS selesai, jangan respons 60 detik | Alarm berhenti ≤30 detik; setelah 60 detik otomatis masuk Istirahat No HP |
+| D-36 | Alarm transisi | Selesaikan REST, REWARD, COOLDOWN (termasuk saat overlay kunci & DND Shuuchuu aktif) | Tiap transisi berbunyi alarm + heads-up fase berikutnya; tombol Oke membisukan; telepon aktif tidak ditimpa bunyi |

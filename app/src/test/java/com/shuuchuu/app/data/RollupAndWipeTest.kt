@@ -199,7 +199,7 @@ class RollupAndWipeTest {
 
         val prefs = preferencesStore.preferences.first()
         assertFalse(prefs.onboardingCompleted)
-        assertEquals(ThemeMode.DARK, prefs.themeMode)
+        assertEquals(ThemeMode.SYSTEM, prefs.themeMode)
         assertEquals(0L, prefs.allTimeExp)
         assertEquals(0, prefs.currentStreak)
     }

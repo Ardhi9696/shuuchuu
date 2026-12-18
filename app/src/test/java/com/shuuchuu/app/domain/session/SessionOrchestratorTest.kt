@@ -18,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -223,6 +224,53 @@ class SessionOrchestratorTest {
         assertEquals(2_400L, focusLog.actual_sec)
         // 40 menit fokus x 10 EXP.
         assertEquals(400L, focusLog.earned_exp)
+    }
+
+    @Test
+    fun jendelaKeputusanFokusHabisOtomatisIstirahat() = runBlocking {
+        orchestrator.startBlock(preset("Anti-Mager"))
+        clock.advanceBy(10 * 60_000L)
+        val awaiting = orchestrator.tick() as OrchestratorOutcome.Running
+        assertTrue(awaiting.snapshot.awaitingFocusDecision)
+        assertEquals(60L, awaiting.snapshot.focusDecisionRemainingSec)
+        // 59 detik tanpa respons: masih menunggu keputusan.
+        clock.advanceBy(59_000L)
+        val still = orchestrator.tick() as OrchestratorOutcome.Running
+        assertTrue(still.snapshot.awaitingFocusDecision)
+        assertEquals(1L, still.snapshot.focusDecisionRemainingSec)
+        // Detik ke-60: default Oke, otomatis OFFLINE_REST + transisi
+        // alarm terbawa outcome.
+        clock.advanceBy(1_000L)
+        val after = orchestrator.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.OFFLINE_REST, after.snapshot.state.mode)
+        assertEquals(ShuuchuuMode.FOCUS, after.transition?.from)
+        assertEquals(ShuuchuuMode.OFFLINE_REST, after.transition?.to)
+        // Detik menunggu tidak menambah menit EXP (10 menit fokus).
+        val focusLog = queries.getSessionLogsByDate("2026-12-18")
+            .executeAsList().first { it.mode == "FOCUS" }
+        assertEquals(100L, focusLog.earned_exp)
+    }
+
+    @Test
+    fun pilihOkeIstirahatDanOvertimeSebelumJendelaHabis() = runBlocking {
+        orchestrator.startBlock(preset("Anti-Mager"))
+        clock.advanceBy(10 * 60_000L)
+        orchestrator.tick()
+        val rest = orchestrator.chooseRest() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.OFFLINE_REST, rest.snapshot.state.mode)
+
+        setUp()
+        orchestrator.startBlock(preset("Anti-Mager"))
+        clock.advanceBy(10 * 60_000L)
+        orchestrator.tick()
+        clock.advanceBy(30_000L)
+        orchestrator.chooseOvertime()
+        // Lewat jendela keputusan pun overtime tetap jalan.
+        clock.advanceBy(120_000L)
+        val overtime = orchestrator.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.FOCUS, overtime.snapshot.state.mode)
+        assertFalse(overtime.snapshot.awaitingFocusDecision)
+        assertEquals(150L, overtime.snapshot.overtimeSec)
     }
 
     @Test

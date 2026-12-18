@@ -93,6 +93,7 @@ fun ShuuchuuApp(viewModel: ShuuchuuViewModel) {
                             snapshot = snapshot,
                             onFinishEarly = viewModel::finishEarly,
                             onChooseOvertime = viewModel::chooseOvertime,
+                            onChooseRest = viewModel::chooseRest,
                         )
                     ShuuchuuMode.OFFLINE_REST, ShuuchuuMode.COOLDOWN,
                     ShuuchuuMode.PREPARE_SLEEP,

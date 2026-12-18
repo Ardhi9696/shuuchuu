@@ -155,6 +155,11 @@
             android:name=".platform.receiver.PhaseAlarmReceiver"
             android:exported="false" />
 
+        <!-- Aksi notifikasi alarm transisi (Oke/Overtime/Istirahat). -->
+        <receiver
+            android:name=".platform.receiver.PhaseTransitionReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".platform.receiver.ExactAlarmPermissionReceiver"
             android:exported="true">

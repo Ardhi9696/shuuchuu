@@ -401,3 +401,26 @@ implementasi yang diambil di M0–M6.
   tidur) kini berbobot sama (`weight(1f)`) dengan label satu baris
   tanpa membungkus di tengah kata ("Sist/em" hilang); label tema
   onboarding dipendekkan jadi Sumi/Washi/Sistem.
+
+## Default tema Sistem + alarm transisi fase (2026-12-18, laporan user)
+
+- **Default tema = Sistem** (keputusan user, menggantikan default
+  Sumi sebelumnya): pengguna baru / setelah Hapus Semua Data mulai
+  dari Sistem mengikuti perangkat; preferensi tersimpan tetap menang;
+  live-apply + chip satu baris tetap. Copy onboarding disesuaikan.
+- **Alarm transisi fase**: setiap perpindahan fase otomatis (FOCUS,
+  OFFLINE_REST, REWARD, COOLDOWN/blok tuntas, PREPARE_SLEEP selesai)
+  membunyikan nada alarm sistem lewat stream ALARM (filter DND
+  "alarm saja" dari Shuuchuu sendiri tidak membisukannya), getar pola
+  fase, dan notifikasi heads-up kanal HIGH `shuuchuu_phase_alarm`
+  (bypass DND bila akses kebijakan ada) dengan tombol Oke. Bunyi
+  berhenti saat Oke/aksi ditekan atau otomatis 30 detik. Telepon
+  aktif: bunyi/getar dilewati. Aksi manual (selesai lebih cepat,
+  emergency) tidak berbunyi. Satu `PhaseAlarmController` dengan
+  dedupe per transisi melayani tick UI, service, dan alarm cadangan,
+  jadi bekerja di latar/layar mati selama service hidup.
+- **Keputusan FOCUS selesai**: alarm + pilihan Oke, Istirahat vs
+  Overtime di layar aktif dan aksi notifikasi. Jendela keputusan
+  60 detik; overtime terhitung selama menunggu (cap +30 BR-07 dari
+  00:00 tetap), tanpa respons otomatis istirahat. Logic murni
+  `PhaseAlarmPolicy` + test; orkestrasi diuji timeout/chooseRest.

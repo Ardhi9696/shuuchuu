@@ -14,6 +14,8 @@ import com.shuuchuu.app.platform.alarm.PrepareSleepScheduler
 import com.shuuchuu.app.platform.alarm.SleepAlarmKind
 import com.shuuchuu.app.platform.alarm.SleepCoordinator
 import com.shuuchuu.app.platform.service.DndController
+import com.shuuchuu.app.platform.service.PhaseAlarmController
+import com.shuuchuu.app.platform.service.ShuuchuuNotifications
 import com.shuuchuu.app.platform.service.SessionServiceController
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -176,12 +178,16 @@ class PhaseAlarmReceiver : BroadcastReceiver() {
     @Inject
     lateinit var preferencesStore: SessionPreferencesDataStore
 
+    @Inject
+    lateinit var phaseAlarmController: PhaseAlarmController
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_PHASE_END) return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 runCatching { orchestrator.tick() }
+                    .onSuccess { phaseAlarmController.onOutcome(it) }
                     .onFailure { Log.e(TAG, "Tick alarm fase gagal", it) }
                 val prefs = preferencesStore.preferences.first()
                 if (prefs.activeMode != ShuuchuuMode.STANDBY) {
@@ -229,5 +235,52 @@ class ExactAlarmPermissionReceiver : BroadcastReceiver() {
 
     private companion object {
         const val TAG = "ExactAlarmReceiver"
+    }
+}
+
+/**
+ * Aksi notifikasi alarm transisi: Oke (bisukan), Oke Istirahat, dan
+ * Overtime dari notifikasi ngambang saat aplikasi di latar.
+ */
+@AndroidEntryPoint
+class PhaseTransitionReceiver : BroadcastReceiver() {
+
+    @Inject
+    lateinit var orchestrator: SessionOrchestrator
+
+    @Inject
+    lateinit var phaseAlarmController: PhaseAlarmController
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                phaseAlarmController.stopAlarm()
+                runCatching {
+                    when (intent.action) {
+                        ShuuchuuNotifications.ACTION_ALARM_ACK -> Unit
+                        ShuuchuuNotifications.ACTION_ALARM_OVERTIME ->
+                            orchestrator.chooseOvertime()
+                        ShuuchuuNotifications.ACTION_ALARM_REST ->
+                            orchestrator.chooseRest()
+                        else -> Log.w(
+                            TAG, "Aksi alarm transisi tak dikenal: ${intent.action}",
+                        )
+                    }
+                }.onFailure { Log.e(TAG, "Menangani aksi alarm transisi gagal", it) }
+                val prefs = runCatching { orchestrator.currentPreferences() }
+                    .onFailure { Log.e(TAG, "Membaca preferensi pasca-aksi alarm gagal", it) }
+                    .getOrNull()
+                if (prefs != null && prefs.activeMode != ShuuchuuMode.STANDBY) {
+                    SessionServiceController.start(context)
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "PhaseTransitionReceiver"
     }
 }

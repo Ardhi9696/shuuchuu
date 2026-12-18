@@ -58,7 +58,7 @@ fun OnboardingScreen(
     // Tema bukan state lokal: [theme] adalah nilai preferensi yang sama
     // dengan yang diterapkan root Activity, dan mengetuk chip langsung
     // menerapkannya (live preview) sekaligus menyimpannya. Pengguna
-    // baru / setelah wipe nilai itu Sumi (DARK) dari default DataStore.
+    // baru / setelah wipe nilai itu Sistem dari default DataStore.
     var target by remember(initialTargetMin) { mutableIntStateOf(initialTargetMin) }
 
     Surface(
@@ -195,9 +195,9 @@ private fun SlideTemaTarget(
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = "Sumi adalah tinta arang gelap (default). Washi adalah " +
-                "kertas hangat terang. Keduanya bisa diganti kapan saja " +
-                "di tab Aturan.",
+            text = "Sistem adalah default, mengikuti perangkatmu. Sumi " +
+                "adalah tinta arang gelap, Washi kertas hangat terang. " +
+                "Semuanya bisa diganti kapan saja di tab Aturan.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -205,9 +205,9 @@ private fun SlideTemaTarget(
             Text("Tema", style = MaterialTheme.typography.titleMedium)
             ChoiceChips(
                 options = listOf(
+                    ThemeMode.SYSTEM to "Sistem",
                     ThemeMode.DARK to "Sumi",
                     ThemeMode.LIGHT to "Washi",
-                    ThemeMode.SYSTEM to "Sistem",
                 ),
                 selected = theme,
                 onSelect = onTheme,

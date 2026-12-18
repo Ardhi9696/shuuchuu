@@ -51,7 +51,7 @@ class SessionPreferencesTest {
         assertFalse(defaults.flipPhoneEnabled)
         assertFalse(defaults.dndEnabled)
 
-        assertEquals(ThemeMode.DARK, defaults.themeMode)
+        assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
         assertFalse(defaults.onboardingCompleted)
     }
 

@@ -18,12 +18,19 @@ object ShuuchuuNotifications {
     const val CHANNEL_SESSION = "shuuchuu_session"
     const val CHANNEL_SLEEP = "shuuchuu_sleep"
     const val CHANNEL_SUMMARY = "shuuchuu_summary"
+    const val CHANNEL_ALARM = "shuuchuu_phase_alarm"
+
+    /** Aksi notifikasi alarm transisi (ditangani PhaseTransitionReceiver). */
+    const val ACTION_ALARM_ACK = "com.shuuchuu.app.action.ALARM_ACK"
+    const val ACTION_ALARM_OVERTIME = "com.shuuchuu.app.action.ALARM_OVERTIME"
+    const val ACTION_ALARM_REST = "com.shuuchuu.app.action.ALARM_REST"
 
     const val ID_FOREGROUND = 1001
     const val ID_SLEEP_REMINDER = 1002
     const val ID_SLEEP_PROMPT = 1003
     const val ID_SUMMARY = 1004
     const val ID_FOCUS_DONE = 1005
+    const val ID_PHASE_ALARM = 1006
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -45,6 +52,24 @@ object ShuuchuuNotifications {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = "Pengingat dan prompt jadwal Prepare Sleep"
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ALARM,
+                "Alarm transisi fase",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Alarm bunyi + notifikasi ngambang saat fase " +
+                    "selesai dan berpindah"
+                // Bunyi dimainkan PhaseAlarmController lewat stream
+                // ALARM; kanal sendiri senyap agar tidak dobel.
+                setSound(null, null)
+                enableVibration(false)
+                // Lolos DND yang dipasang Shuuchuu sendiri (butuh akses
+                // kebijakan notifikasi; tanpa itu sistem mengabaikan).
+                setBypassDnd(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
         )
         manager.createNotificationChannel(
@@ -119,6 +144,58 @@ object ShuuchuuNotifications {
             .setAutoCancel(true)
             .setContentIntent(mainActivityIntent(context))
             .build()
+
+    /**
+     * Notifikasi ngambang alarm transisi. [focusDecision] = pilihan
+     * Oke/Overtime; selain itu tombol Oke untuk membisukan alarm.
+     */
+    fun phaseAlarmNotification(
+        context: Context,
+        title: String,
+        body: String,
+        focusDecision: Boolean,
+    ): Notification {
+        val builder = NotificationCompat.Builder(context, CHANNEL_ALARM)
+            .setSmallIcon(R.drawable.ic_stat_shuuchuu)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(mainActivityIntent(context))
+            .setDeleteIntent(alarmActionIntent(context, ACTION_ALARM_ACK, 21))
+        if (focusDecision) {
+            builder.addAction(
+                0, "Oke, Istirahat",
+                alarmActionIntent(context, ACTION_ALARM_REST, 22),
+            )
+            builder.addAction(
+                0, "Overtime",
+                alarmActionIntent(context, ACTION_ALARM_OVERTIME, 23),
+            )
+        } else {
+            builder.addAction(
+                0, "Oke",
+                alarmActionIntent(context, ACTION_ALARM_ACK, 21),
+            )
+        }
+        return builder.build()
+    }
+
+    private fun alarmActionIntent(
+        context: Context,
+        action: String,
+        requestCode: Int,
+    ): PendingIntent {
+        val intent = Intent(action).setPackage(context.packageName)
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 
     fun mainActivityIntent(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {

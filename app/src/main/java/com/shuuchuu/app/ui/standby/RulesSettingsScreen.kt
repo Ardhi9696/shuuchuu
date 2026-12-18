@@ -659,9 +659,9 @@ private fun ThemeSection(
         )
         ChoiceChips(
             options = listOf(
+                ThemeMode.SYSTEM to "Sistem",
                 ThemeMode.DARK to "Sumi",
                 ThemeMode.LIGHT to "Washi",
-                ThemeMode.SYSTEM to "Sistem",
             ),
             selected = state.preferences.themeMode,
             onSelect = onThemeMode,

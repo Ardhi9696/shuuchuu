@@ -7,23 +7,24 @@ import org.junit.Test
 
 /**
  * Kontrak tema onboarding/root: pengguna baru dan setelah Hapus Semua
- * Data (kunci tema kosong) mulai dari Sumi; preferensi tersimpan
+ * Data (kunci tema kosong) mulai dari Sistem (keputusan user
+ * 2026-12-18); preferensi tersimpan
  * pengguna lama menang; tema tampil mengikuti mode terpilih persis.
  */
 class ThemeSelectionPolicyTest {
 
     @Test
-    fun penggunaBaruMulaiDariSumi() {
-        assertEquals(ThemeMode.DARK, ThemeSelectionPolicy.initialTheme(null))
+    fun penggunaBaruMulaiDariSistem() {
+        assertEquals(ThemeMode.SYSTEM, ThemeSelectionPolicy.initialTheme(null))
     }
 
     @Test
-    fun setelahWipeKunciKosongKembaliSumi() {
+    fun setelahWipeKunciKosongKembaliSistem() {
         // Wipe mengosongkan DataStore: nama tersimpan null/kosong/aneh
-        // tidak boleh mewarisi tema lama (mis. Sistem) ke onboarding.
-        assertEquals(ThemeMode.DARK, ThemeSelectionPolicy.initialTheme(null))
-        assertEquals(ThemeMode.DARK, ThemeSelectionPolicy.initialTheme(""))
-        assertEquals(ThemeMode.DARK, ThemeSelectionPolicy.initialTheme("TEMA_ANEH"))
+        // tidak boleh mewarisi tema lama (mis. Sumi) ke onboarding.
+        assertEquals(ThemeMode.SYSTEM, ThemeSelectionPolicy.initialTheme(null))
+        assertEquals(ThemeMode.SYSTEM, ThemeSelectionPolicy.initialTheme(""))
+        assertEquals(ThemeMode.SYSTEM, ThemeSelectionPolicy.initialTheme("TEMA_ANEH"))
     }
 
     @Test

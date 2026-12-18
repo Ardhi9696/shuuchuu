@@ -33,6 +33,8 @@ data class SessionSnapshot(
     val overtimeSec: Long,
     /** FOCUS menyentuh 00:00 dan menunggu pilihan overtime / istirahat. */
     val awaitingFocusDecision: Boolean,
+    /** Sisa detik jendela keputusan sebelum otomatis istirahat. */
+    val focusDecisionRemainingSec: Long = 0L,
     val plannedPhaseMs: Long,
 )
 
@@ -58,10 +60,15 @@ sealed interface OrchestratorOutcome {
     data class Running(
         val snapshot: SessionSnapshot,
         val phaseChanged: Boolean = false,
+        /** Perpindahan fase otomatis yang baru terjadi (untuk alarm). */
+        val transition: PhaseTransition? = null,
     ) : OrchestratorOutcome
 
     /** Blok/malam selesai; UI menampilkan ringkasan lalu kembali STANDBY. */
-    data class Finished(val result: BlockResult) : OrchestratorOutcome
+    data class Finished(
+        val result: BlockResult,
+        val transition: PhaseTransition? = null,
+    ) : OrchestratorOutcome
 }
 
 /**
@@ -351,8 +358,11 @@ class SessionOrchestrator(
                     )
                 }
                 is RebootRecovery.CloseAsRecovered ->
+                    // Fase berakhir saat perangkat mati: tutup diam-diam,
+                    // alarm transisi tidak berbunyi berjam-jam kemudian.
                     return@withLock finishCurrentPhaseLocked(
                         TransitionTrigger.PHASE_TIMER_FINISHED,
+                        suppressTransitionAlarm = true,
                     )
                 RebootRecovery.NoActiveSession -> return@withLock OrchestratorOutcome.Idle
             }
@@ -369,6 +379,13 @@ class SessionOrchestrator(
         check(prefs.activeMode == ShuuchuuMode.FOCUS) { "Overtime hanya tersedia di FOCUS" }
         preferencesStore.setOvertime(true)
         runningOutcome()
+    }
+
+    /** User memilih Oke saat FOCUS selesai: masuk OFFLINE_REST. */
+    suspend fun chooseRest(): OrchestratorOutcome = mutex.withLock {
+        val prefs = currentPreferences()
+        check(prefs.activeMode == ShuuchuuMode.FOCUS) { "Pilihan istirahat hanya di FOCUS" }
+        finishCurrentPhaseLocked(TransitionTrigger.USER_FINISH_EARLY)
     }
 
     /**
@@ -415,6 +432,16 @@ class SessionOrchestrator(
         val prefs = currentPreferences()
         if (prefs.activeMode == ShuuchuuMode.STANDBY) return OrchestratorOutcome.Idle
         val state = activeState(prefs)
+        // Jendela keputusan FOCUS habis tanpa respons: default Oke,
+        // otomatis istirahat (alarm transisi ikut berbunyi).
+        if (prefs.activeMode == ShuuchuuMode.FOCUS &&
+            PhaseAlarmPolicy.focusDecisionExpired(
+                overtimeSec = timerEngine.overtimeSec(state),
+                overtimeChosen = prefs.isOvertime,
+            )
+        ) {
+            return finishCurrentPhaseLocked(TransitionTrigger.PHASE_TIMER_FINISHED)
+        }
         return when (timerEngine.evaluate(state)) {
             is TimerEvaluation.Running -> runningOutcome()
             is TimerEvaluation.OvertimeRunning -> runningOutcome()
@@ -435,7 +462,10 @@ class SessionOrchestrator(
         return prefs.toActiveSessionState(cyclesPerBlock = cycles)
     }
 
-    private suspend fun runningOutcome(phaseChanged: Boolean = false): OrchestratorOutcome {
+    private suspend fun runningOutcome(
+        phaseChanged: Boolean = false,
+        transition: PhaseTransition? = null,
+    ): OrchestratorOutcome {
         val prefs = currentPreferences()
         if (prefs.activeMode == ShuuchuuMode.STANDBY) return OrchestratorOutcome.Idle
         val state = activeState(prefs)
@@ -455,10 +485,13 @@ class SessionOrchestrator(
                 awaitingFocusDecision =
                     prefs.activeMode == ShuuchuuMode.FOCUS &&
                         remaining == 0L && !prefs.isOvertime,
+                focusDecisionRemainingSec =
+                    PhaseAlarmPolicy.focusDecisionRemainingSec(overtime),
                 plannedPhaseMs =
                     (prefs.phaseEndEpochMs - prefs.phaseStartEpochMs).coerceAtLeast(0L),
             ),
             phaseChanged = phaseChanged,
+            transition = transition,
         )
     }
 
@@ -476,6 +509,7 @@ class SessionOrchestrator(
         emergency: Boolean = false,
         hardTimeout: Boolean = false,
         settlePartialBlock: Boolean = false,
+        suppressTransitionAlarm: Boolean = false,
     ): OrchestratorOutcome {
         val prefs = currentPreferences()
         val mode = prefs.activeMode
@@ -567,9 +601,25 @@ class SessionOrchestrator(
             endedAtMs = clock.currentTimeMillis(),
         )
 
+        fun transitionTo(to: ShuuchuuMode): PhaseTransition? =
+            if (suppressTransitionAlarm) {
+                null
+            } else {
+                PhaseTransition(
+                    from = mode,
+                    to = to,
+                    trigger = trigger,
+                    blockId = prefs.activeBlockId,
+                    phaseStartEpochMs = prefs.phaseStartEpochMs,
+                )
+            }
+
         // Akhir blok / malam.
         if (mode == ShuuchuuMode.PREPARE_SLEEP) {
-            return finishSleepLocked(prefs, earnedExp, wasClean, emergency)
+            return finishSleepLocked(
+                prefs, earnedExp, wasClean, emergency,
+                transition = transitionTo(ShuuchuuMode.STANDBY),
+            )
         }
         if (cancelBlock || emergency || hardTimeout || settlePartialBlock) {
             return finishBlockLocked(
@@ -582,6 +632,7 @@ class SessionOrchestrator(
                 // Blok terpotong jadwal tidur: EXP fase tetap dihitung,
                 // bonus blok utuh tidak (blok tidak tuntas).
                 suppressWholeBlockBonus = settlePartialBlock,
+                transition = transitionTo(ShuuchuuMode.STANDBY),
             )
         }
         if (mode == ShuuchuuMode.COOLDOWN) {
@@ -592,6 +643,7 @@ class SessionOrchestrator(
                 emergency = false,
                 cancelledEarly = false,
                 todayStr = phaseStartDateStr,
+                transition = transitionTo(ShuuchuuMode.STANDBY),
             )
         }
 
@@ -619,7 +671,7 @@ class SessionOrchestrator(
             anchors = timerEngine.createAnchors(nextDurationSec),
             sleepNightDate = prefs.sleepNightDate,
         )
-        return runningOutcome(phaseChanged = true)
+        return runningOutcome(phaseChanged = true, transition = transitionTo(nextMode))
     }
 
     private fun phaseDurationSec(mode: ShuuchuuMode, preset: Preset?): Long {
@@ -656,6 +708,7 @@ class SessionOrchestrator(
         cancelledEarly: Boolean,
         todayStr: String,
         suppressWholeBlockBonus: Boolean = false,
+        transition: PhaseTransition? = null,
     ): OrchestratorOutcome {
         val logs = queries.getSessionLogsByBlock(prefs.activeBlockId).executeAsList()
         // TC-DT-03: summary/streak blok milik tanggal fase pertama
@@ -742,6 +795,7 @@ class SessionOrchestrator(
                 cancelledEarly = cancelledEarly,
                 prepareSleep = false,
             ),
+            transition = transition,
         )
     }
 
@@ -750,6 +804,7 @@ class SessionOrchestrator(
         earnedExp: Int,
         wasClean: Boolean,
         emergency: Boolean,
+        transition: PhaseTransition? = null,
     ): OrchestratorOutcome {
         val nightDate = prefs.sleepNightDate.ifEmpty { today().toString() }
         val existing = dailySummary(nightDate)
@@ -792,6 +847,7 @@ class SessionOrchestrator(
                 cancelledEarly = false,
                 prepareSleep = true,
             ),
+            transition = transition,
         )
     }
 

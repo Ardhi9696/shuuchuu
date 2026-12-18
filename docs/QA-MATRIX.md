@@ -125,3 +125,5 @@ TC-PV-05 (merged manifest release bersih, dicek CI tiap push).
 - `allowBackup=false` dipertahankan: data screen time/sesi sensitif
   tidak boleh ikut cloud backup; ditambah `dataExtractionRules`
   mengecualikan semua domain sebagai lapis kedua.
+
+| Alarm transisi (user 2026-12-18) | P0 | Otomatis + Perangkat | `PhaseAlarmPolicyTest` (transisi otomatis vs manual, jendela 60 dtk), `jendelaKeputusanFokusHabisOtomatisIstirahat`, `pilihOkeIstirahatDanOvertimeSebelumJendelaHabis`; bunyi/heads-up nyata = D-33…D-36 |

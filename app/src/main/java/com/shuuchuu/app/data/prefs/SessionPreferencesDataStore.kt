@@ -63,7 +63,7 @@ data class SessionPreferences(
     val flipPhoneEnabled: Boolean = false,
     val dndEnabled: Boolean = false,
     // Antarmuka & penanda sistem
-    val themeMode: ThemeMode = ThemeMode.DARK,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val onboardingCompleted: Boolean = false,
     val lastUsageRollupDate: String = "",
     val softCapNotifiedDate: String = "",

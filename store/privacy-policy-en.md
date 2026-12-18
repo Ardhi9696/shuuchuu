@@ -63,7 +63,7 @@ Each permission is used only on-device:
   Shuuchuu never reads, records, or stores notification titles,
   message content, or senders.
 - **Notifications** (`POST_NOTIFICATIONS`) — the running-session
-  notification, bedtime-preparation reminders, and the daily focus
+  notification, phase-transition alarms, bedtime-preparation reminders, and the daily focus
   soft-cap reminder.
 - **Exact Alarms** (`SCHEDULE_EXACT_ALARM`) — starts the
   bedtime-preparation reminder and lock exactly at the time you

@@ -63,8 +63,8 @@ tanpa izin apa pun. Setiap izin hanya dipakai di perangkat:
   pengganggu selama sesi dan menghitung **jumlahnya saja**.
   Shuuchuu tidak membaca, mencatat, atau menyimpan judul, isi pesan,
   maupun pengirim notifikasi.
-- **Notifikasi** (`POST_NOTIFICATIONS`) — notifikasi sesi yang sedang
-  berjalan, pengingat persiapan tidur, dan pengingat batas fokus
+- **Notifikasi** (`POST_NOTIFICATIONS`) — notifikasi sesi yang sedang berjalan, alarm transisi fase,
+  pengingat persiapan tidur, dan pengingat batas fokus
   harian.
 - **Alarm Tepat Waktu** (`SCHEDULE_EXACT_ALARM`) — memulai pengingat
   dan kunci persiapan tidur tepat pada jam yang Anda jadwalkan. Bila
