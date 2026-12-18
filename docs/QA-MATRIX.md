@@ -58,8 +58,8 @@ TC-PV-05 (merged manifest release bersih, dicek CI tiap push).
 | TC-PM-04 | P0 | Perangkat | Policy overlay kembali saat panggilan selesai; nyata = D-15 |
 | TC-PM-05 | P0 | Perangkat | Whitelist alarm di policy; alarm berbunyi nyata = D-16 |
 | TC-PM-06 | P0 | Perangkat | Whitelist dialer/darurat di policy; buka dialer darurat nyata = D-17 (tanpa menelepon) |
-| TC-PM-07 | P1 | Perangkat | `BR-14 gate bypass dan perangkat lama tidak buntu` + deteksi `FLAG_SUSPENDED`; ROM nyata = D-18 |
-| TC-PM-08 | P1 | Otomatis | `BR-14 gate bypass...` (tombol mode pengunci Shuuchuu selalu tersedia); API 26 nyata = D-19 |
+| TC-PM-07 | P1 | Perangkat | `gerbang keras Focus dan DND sebelum mulai` + deteksi `FLAG_SUSPENDED`; ROM nyata = D-18 |
+| TC-PM-08 | P1 | Otomatis | `gerbang keras Focus dan DND sebelum mulai` (tanpa bypass; perangkat tanpa Focus Mode dilaporkan tidak didukung, jalan keluar mematikan toggle); API 26 nyata = D-19 |
 | TC-PM-09 | P1 | Perangkat | `BR-15 balik sebelum batas membatalkan grace`; sensor nyata = D-20 |
 | TC-PM-10 | P1 | Perangkat | `BR-15 peringatan detik 2 dan 8 lalu hangus detik 10`, `flipGraceHangusMenghapusBonusJedaBersih`; sensor nyata = D-20 |
 

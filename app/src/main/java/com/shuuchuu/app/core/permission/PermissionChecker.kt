@@ -184,6 +184,38 @@ object PermissionIntents {
         Uri.parse("package:${context.packageName}"),
     )
 
+    /**
+     * Rantai intent membuka Focus Mode OS, dicoba berurutan dengan
+     * resolve-check di UI: layar Focus Mode Digital Wellbeing langsung,
+     * dashboard Wellbeing, launcher Wellbeing, lalu Pengaturan umum.
+     * Di POCO/MIUI Focus Mode tinggal di paket Wellbeing yang sama.
+     */
+    fun focusModeSettingsIntents(context: Context): List<Intent> = listOf(
+        Intent().setClassName(
+            WELLBEING_PACKAGE,
+            "com.google.android.apps.wellbeing.focusmode.FocusModeSettingsActivity",
+        ),
+        Intent().setClassName(
+            WELLBEING_PACKAGE,
+            "com.google.android.apps.wellbeing.settings.TopLevelSettingsActivity",
+        ),
+        context.packageManager.getLaunchIntentForPackage(WELLBEING_PACKAGE),
+        Intent(Settings.ACTION_SETTINGS),
+    ).filterNotNull()
+
+    /**
+     * Rantai intent pengaturan DND: akses kebijakan (resmi SDK), layar
+     * Zen/DND, suara, lalu Pengaturan umum sebagai fallback OEM.
+     */
+    fun dndSettingsIntents(): List<Intent> = listOf(
+        Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+        Intent("android.settings.ZEN_MODE_SETTINGS"),
+        Intent(Settings.ACTION_SOUND_SETTINGS),
+        Intent(Settings.ACTION_SETTINGS),
+    )
+
+    private const val WELLBEING_PACKAGE = "com.google.android.apps.wellbeing"
+
     /** Panduan baterai OEM: daftar pengecualian optimasi baterai. */
     fun batteryOptimizationSettingsIntent(): Intent =
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)

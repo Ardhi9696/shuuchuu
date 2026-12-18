@@ -171,31 +171,52 @@ class OsDecisionsTest {
     }
 
     @Test
-    fun `BR-14 gate bypass dan perangkat lama tidak buntu`() {
+    fun `gerbang keras Focus dan DND sebelum mulai`() {
+        fun gate(
+            focus: Boolean = false,
+            api: Int = 34,
+            available: Boolean = true,
+            suspended: Boolean = false,
+            dnd: Boolean = false,
+            dndAccess: Boolean = false,
+        ) = StartGatePolicy.decide(focus, api, available, suspended, dnd, dndAccess)
+
+        // Toggle mati semua: boleh mulai.
+        assertTrue(gate().canStart)
+        // Focus aktif di OS: boleh mulai.
+        assertTrue(gate(focus = true, suspended = true).canStart)
+        // Focus belum ON: terblokir, tanpa jalur bypass.
         assertEquals(
-            GateDecision.ALLOW,
-            FocusGatePolicy.decide(false, 34, anyAppSuspended = false, bypassedManually = false),
+            listOf(StartGateBlocker.FOCUS_NOT_ACTIVE),
+            gate(focus = true).blockers,
+        )
+        // Perangkat tanpa Focus Mode / API lama: jujur tidak didukung.
+        assertEquals(
+            listOf(StartGateBlocker.FOCUS_UNSUPPORTED),
+            gate(focus = true, available = false, suspended = true).blockers,
         )
         assertEquals(
-            GateDecision.ALLOW,
-            FocusGatePolicy.decide(true, 34, anyAppSuspended = true, bypassedManually = false),
+            listOf(StartGateBlocker.FOCUS_UNSUPPORTED),
+            gate(focus = true, api = 27, suspended = true).blockers,
         )
+        // DND tanpa akses: terblokir; dengan akses: siap (app menyalakan).
         assertEquals(
-            GateDecision.REQUIRE_GATE_SHEET,
-            FocusGatePolicy.decide(true, 34, anyAppSuspended = false, bypassedManually = false),
+            listOf(StartGateBlocker.DND_ACCESS_MISSING),
+            gate(dnd = true).blockers,
         )
+        assertTrue(gate(dnd = true, dndAccess = true).canStart)
+        // Keduanya belum siap: urutan Focus dulu, lalu DND.
         assertEquals(
-            GateDecision.ALLOW,
-            FocusGatePolicy.decide(true, 34, anyAppSuspended = false, bypassedManually = true),
+            listOf(
+                StartGateBlocker.FOCUS_NOT_ACTIVE,
+                StartGateBlocker.DND_ACCESS_MISSING,
+            ),
+            gate(focus = true, dnd = true).blockers,
         )
-        // API 26-27: FLAG_SUSPENDED tidak ada, sheet bypass wajib muncul.
+        // Focus sudah ON, DND belum: tinggal DND.
         assertEquals(
-            GateDecision.REQUIRE_GATE_SHEET,
-            FocusGatePolicy.decide(true, 27, anyAppSuspended = true, bypassedManually = false),
-        )
-        assertEquals(
-            GateDecision.ALLOW,
-            FocusGatePolicy.decide(true, 27, anyAppSuspended = false, bypassedManually = true),
+            listOf(StartGateBlocker.DND_ACCESS_MISSING),
+            gate(focus = true, suspended = true, dnd = true).blockers,
         )
     }
 
@@ -223,8 +244,9 @@ class OsDecisionsTest {
             DndAction.NONE,
             DndPolicy.decide(true, false, ShuuchuuMode.OFFLINE_REST, DndPolicy.NO_SAVED_FILTER),
         )
+        // Gerbang keras 2026-12-18: DND menyala sejak FOCUS dimulai.
         assertEquals(
-            DndAction.NONE,
+            DndAction.APPLY_LOCK_FILTER,
             DndPolicy.decide(true, true, ShuuchuuMode.FOCUS, DndPolicy.NO_SAVED_FILTER),
         )
     }

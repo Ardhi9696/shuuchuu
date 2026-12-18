@@ -132,33 +132,73 @@ object NotificationPolicy {
     }
 }
 
-enum class GateDecision {
-    /** Timer boleh mulai (gate mati, terbuka, atau bypass manual). */
-    ALLOW,
+/** Penghalang gerbang mulai, urut Focus dulu lalu DND. */
+enum class StartGateBlocker {
+    /** Toggle Focus aktif tapi Focus Mode OS belum ON. */
+    FOCUS_NOT_ACTIVE,
 
-    /** Tampilkan sheet gate: aktifkan Focus Mode OS atau bypass. */
-    REQUIRE_GATE_SHEET,
+    /** Perangkat tidak punya Focus Mode OS yang terdeteksi. */
+    FOCUS_UNSUPPORTED,
+
+    /** Toggle DND aktif tapi akses kebijakan DND belum diberikan. */
+    DND_ACCESS_MISSING,
 }
 
-/** Focus Mode Gate (BR-14): FLAG_SUSPENDED minimal satu aplikasi. */
-object FocusGatePolicy {
+/** Status gerbang mulai untuk dialog pre-commitment. */
+data class StartGateStatus(
+    val focusRequired: Boolean = false,
+    val focusActive: Boolean = false,
+    val focusSupported: Boolean = true,
+    val dndRequired: Boolean = false,
+    val dndAccessGranted: Boolean = false,
+    val blockers: List<StartGateBlocker> = emptyList(),
+) {
+    val canStart: Boolean get() = blockers.isEmpty()
+}
+
+/**
+ * Gerbang keras mulai sesi (permintaan user 2026-12-18, menggantikan
+ * bypass BR-14 versi spec): toggle gerbang yang aktif wajib benar-benar
+ * ON di OS sebelum sesi boleh mulai. Jalan keluar sadar user adalah
+ * mematikan toggle-nya.
+ *
+ * DND: bila akses kebijakan sudah diberikan, Shuuchuu menyalakan DND
+ * sendiri sejak FOCUS (lihat DndPolicy), jadi gerbang DND cukup akses;
+ * tanpa akses user dialihkan ke pengaturan DND OS.
+ */
+object StartGatePolicy {
     /** FLAG_SUSPENDED tersedia mulai API 28 (Android 9). */
     const val MIN_SUPPORTED_API = 28
 
     fun decide(
-        gateEnabled: Boolean,
+        focusGateEnabled: Boolean,
         apiLevel: Int,
+        focusModeAvailable: Boolean,
         anyAppSuspended: Boolean,
-        bypassedManually: Boolean,
-    ): GateDecision {
-        if (!gateEnabled) return GateDecision.ALLOW
-        if (bypassedManually) return GateDecision.ALLOW
-        if (apiLevel >= MIN_SUPPORTED_API && anyAppSuspended) {
-            return GateDecision.ALLOW
+        dndEnabled: Boolean,
+        dndAccessGranted: Boolean,
+    ): StartGateStatus {
+        val focusSupported = apiLevel >= MIN_SUPPORTED_API && focusModeAvailable
+        val focusActive = focusSupported && anyAppSuspended
+        val blockers = buildList {
+            if (focusGateEnabled) {
+                when {
+                    !focusSupported -> add(StartGateBlocker.FOCUS_UNSUPPORTED)
+                    !focusActive -> add(StartGateBlocker.FOCUS_NOT_ACTIVE)
+                }
+            }
+            if (dndEnabled && !dndAccessGranted) {
+                add(StartGateBlocker.DND_ACCESS_MISSING)
+            }
         }
-        // Termasuk perangkat API 26–27: sheet bypass wajib tersedia
-        // supaya user tidak buntu (BR-14).
-        return GateDecision.REQUIRE_GATE_SHEET
+        return StartGateStatus(
+            focusRequired = focusGateEnabled,
+            focusActive = focusActive,
+            focusSupported = focusSupported,
+            dndRequired = dndEnabled,
+            dndAccessGranted = dndAccessGranted,
+            blockers = blockers,
+        )
     }
 }
 
@@ -187,10 +227,13 @@ object DndPolicy {
         savedFilter: Int,
     ): DndAction {
         if (!policyAccessGranted) return DndAction.NONE
+        // DND menyala sejak FOCUS (gerbang keras user 2026-12-18) dan
+        // sepanjang fase kunci; REWARD/STANDBY memulihkan filter asal.
+        val restrictive = mode == ShuuchuuMode.FOCUS || mode.isLockMode
         return when {
-            mode.isLockMode && dndEnabled && savedFilter == NO_SAVED_FILTER ->
+            restrictive && dndEnabled && savedFilter == NO_SAVED_FILTER ->
                 DndAction.APPLY_LOCK_FILTER
-            !mode.isLockMode && savedFilter != NO_SAVED_FILTER ->
+            !restrictive && savedFilter != NO_SAVED_FILTER ->
                 DndAction.RESTORE_SAVED_FILTER
             else -> DndAction.NONE
         }

@@ -99,8 +99,16 @@ implementasi yang diambil di M0–M6.
   disimpan hanya counter integer. DND opsional menyimpan
   `pre_lock_dnd_filter`, menyetel filter alarm-saja saat kunci, dan
   memulihkannya persis saat keluar mode restriktif (BR-05).
-- Focus Mode Gate: deteksi `FLAG_SUSPENDED` (API 28+) + sheet bypass
-  manual di pre-commitment (BR-14). Flip Phone: sensor gravitasi
+- Focus Mode Gate: deteksi `FLAG_SUSPENDED` (API 28+). **Perubahan
+  perilaku 2026-12-18 atas permintaan user (uji perangkat): gerbang
+  keras** — toggle Focus/DND yang aktif wajib benar-benar ON di OS
+  sebelum sesi boleh mulai; dialog pre-commitment menunjukkan status
+  tiap gerbang + tombol membuka pengaturan OS (rantai intent fallback
+  Digital Wellbeing/DND), status dicek ulang saat kembali (onResume)
+  dan saat tombol mulai ditekan. Jalur bypass "mode pengunci Shuuchuu"
+  versi spec BR-14 dihapus; jalan keluar sadar adalah mematikan
+  toggle. DND dengan akses kebijakan disyalakan Shuuchuu sendiri sejak
+  FOCUS (bukan hanya fase kunci) dan dipulihkan di REWARD/STANDBY. Flip Phone: sensor gravitasi
   (fallback akselerometer low-pass), grace 10 detik, peringatan
   getar detik 2/8, bonus jeda bersih hangus bila lewat (BR-15).
 - AlarmManager Prepare Sleep terjadwal: pengingat H-15, mulai kunci,
@@ -315,6 +323,22 @@ implementasi yang diambil di M0–M6.
 - Play Console: internal testing → closed testing (syarat
   tester/durasi mengikuti akun) → production staged rollout,
   mengikuti `store/ROLLOUT-CHECKLIST.md`.
+
+## Perbaikan UI/UX dari screenshot perangkat (2026-12-18)
+
+- ColorScheme dilengkapi semua slot Material (sebelumnya field kosong
+  jatuh ke lavender baseline: chip terpilih, indikator nav, track
+  progress). Progress bar custom tanpa stop-dot; rasio belajar dua
+  segmen bambu/indigo.
+- Semantik warna: status Aktif + switch ON = Take/bambu; Kurenai hanya
+  destruktif; label kategori app list per semantik.
+- Layar FOCUS: cincin 14dp + track terbaca, komposisi terpusat optis,
+  tombol di zona jempol. Kartu preset: chip fase + radio ringkas.
+  Chip kategori app list FlowRow (tidak terpotong). Tipografi semua
+  gaya Plus Jakarta Sans. Format ribuan Indonesia konsisten.
+- Saran blokir + top app statistik mengecualikan launcher/SystemUI/
+  Shuuchuu. Label tidur Beranda jujur saat jadwal nonaktif. Linimasa
+  "Batal" menjadi "Berhenti lebih awal" (anti-guilt).
 
 ## Belum terverifikasi
 

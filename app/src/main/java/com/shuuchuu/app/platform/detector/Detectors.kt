@@ -11,8 +11,7 @@ import android.provider.AlarmClock
 import android.telecom.TelecomManager
 import android.util.Log
 import com.shuuchuu.app.core.permission.PermissionChecker
-import com.shuuchuu.app.domain.oslogic.FocusGatePolicy
-import com.shuuchuu.app.domain.oslogic.GateDecision
+import com.shuuchuu.app.domain.oslogic.StartGatePolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -100,7 +99,7 @@ class InstalledAppsProvider @Inject constructor(
     }
 
     private fun isSuspended(appInfo: ApplicationInfo): Boolean =
-        Build.VERSION.SDK_INT >= FocusGatePolicy.MIN_SUPPORTED_API &&
+        Build.VERSION.SDK_INT >= StartGatePolicy.MIN_SUPPORTED_API &&
             (appInfo.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
 
     private companion object {
@@ -164,20 +163,36 @@ class ForegroundAppDetector @Inject constructor(
 /** Detektor Focus Mode Gate OS via FLAG_SUSPENDED (BR-14). */
 @Singleton
 class FocusModeGateDetector @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val installedAppsProvider: InstalledAppsProvider,
 ) {
     /** True bila minimal satu aplikasi launcher berstatus suspended. */
-    fun isGateOpen(): Boolean =
-        Build.VERSION.SDK_INT >= FocusGatePolicy.MIN_SUPPORTED_API &&
+    fun isFocusModeActive(): Boolean =
+        Build.VERSION.SDK_INT >= StartGatePolicy.MIN_SUPPORTED_API &&
             installedAppsProvider.launcherApps().any { it.isSuspended }
 
-    fun decide(gateEnabled: Boolean, bypassedManually: Boolean): GateDecision =
-        FocusGatePolicy.decide(
-            gateEnabled = gateEnabled,
-            apiLevel = Build.VERSION.SDK_INT,
-            anyAppSuspended = isGateOpen(),
-            bypassedManually = bypassedManually,
-        )
+    /**
+     * True bila Focus Mode OS plausibel ada: API >= 28 dan paket Digital
+     * Wellbeing terpasang (di POCO/MIUI paket yang sama yang men-suspend
+     * aplikasi). Tanpa ini gerbang melaporkan tidak didukung, bukan
+     * menyuruh user mencari menu yang tidak ada.
+     */
+    fun isFocusModeAvailable(): Boolean {
+        if (Build.VERSION.SDK_INT < StartGatePolicy.MIN_SUPPORTED_API) {
+            return false
+        }
+        return runCatching {
+            context.packageManager.getPackageInfo(WELLBEING_PACKAGE, 0)
+            true
+        }.onFailure { error ->
+            Log.w(TAG, "Paket Digital Wellbeing tidak ditemukan", error)
+        }.getOrDefault(false)
+    }
+
+    private companion object {
+        const val TAG = "FocusModeGateDetector"
+        const val WELLBEING_PACKAGE = "com.google.android.apps.wellbeing"
+    }
 }
 
 /**

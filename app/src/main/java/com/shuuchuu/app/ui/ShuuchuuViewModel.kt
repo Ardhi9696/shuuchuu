@@ -15,7 +15,8 @@ import com.shuuchuu.app.domain.session.OrchestratorOutcome
 import com.shuuchuu.app.domain.session.SessionOrchestrator
 import com.shuuchuu.app.domain.session.SessionSnapshot
 import com.shuuchuu.app.core.permission.PermissionChecker
-import com.shuuchuu.app.domain.oslogic.GateDecision
+import com.shuuchuu.app.domain.oslogic.StartGatePolicy
+import com.shuuchuu.app.domain.oslogic.StartGateStatus
 import com.shuuchuu.app.domain.oslogic.PermissionKind
 import com.shuuchuu.app.domain.oslogic.PermissionStatus
 import com.shuuchuu.app.platform.alarm.SleepCoordinator
@@ -69,7 +70,7 @@ data class ShuuchuuUiState(
     val seasonArchiveCount: Int = 0,
     val permissionStatus: PermissionStatus = PermissionStatus(),
     val pendingDisclosure: PermissionKind? = null,
-    val gateDecision: GateDecision = GateDecision.ALLOW,
+    val startGate: StartGateStatus = StartGateStatus(),
     val sleepPromptDeadlineEpochMs: Long? = null,
     val batteryOptimizationIgnored: Boolean = false,
     // M4: statistik nyata dari DB (365 hari untuk heatmap + agregat).
@@ -138,6 +139,8 @@ class ShuuchuuViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesStore.preferences.collect { prefs ->
                 _uiState.update { it.copy(preferences = prefs) }
+                // Toggle gerbang berubah saat dialog terbuka: hitung ulang.
+                refreshStartGate()
             }
         }
         viewModelScope.launch {
@@ -562,27 +565,45 @@ class ShuuchuuViewModel @Inject constructor(
     }
 
     fun requestStart() {
-        val prefs = _uiState.value.preferences
-        val gate = runCatching {
-            focusModeGateDetector.decide(
-                gateEnabled = prefs.focusModeGateEnabled,
-                bypassedManually = prefs.focusGateBypassed,
-            )
-        }.onFailure { Log.e(TAG, "Cek Focus Mode Gate gagal", it) }
-            .getOrDefault(GateDecision.ALLOW)
         _uiState.update {
-            it.copy(showPreCommitment = true, gateDecision = gate)
+            it.copy(showPreCommitment = true, startGate = computeStartGate())
         }
     }
 
-    /** Bypass manual Focus Mode Gate (BR-14): pakai pengunci Shuuchuu. */
-    fun bypassFocusGateAndStart() {
-        viewModelScope.launch {
-            runCatching { preferencesStore.setFocusGateBypassed(true) }
-                .onFailure { Log.e(TAG, "Menyimpan bypass gate gagal", it) }
-            _uiState.update { it.copy(gateDecision = GateDecision.ALLOW) }
-            confirmStart()
-        }
+    /**
+     * Hitung gerbang keras mulai dari keadaan OS saat ini. Dipanggil saat
+     * dialog dibuka, toggle berubah, dan Activity resume (kembali dari
+     * pengaturan Focus/DND) agar status selalu segar.
+     */
+    fun refreshStartGate() {
+        if (!_uiState.value.showPreCommitment) return
+        _uiState.update { it.copy(startGate = computeStartGate()) }
+    }
+
+    private fun computeStartGate(): StartGateStatus {
+        val prefs = _uiState.value.preferences
+        return runCatching {
+            StartGatePolicy.decide(
+                focusGateEnabled = prefs.focusModeGateEnabled,
+                apiLevel = android.os.Build.VERSION.SDK_INT,
+                focusModeAvailable = focusModeGateDetector.isFocusModeAvailable(),
+                anyAppSuspended = focusModeGateDetector.isFocusModeActive(),
+                dndEnabled = prefs.dndEnabled,
+                dndAccessGranted = permissionChecker.hasDndAccess(),
+            )
+        }.onFailure { Log.e(TAG, "Cek gerbang mulai gagal", it) }
+            // Gagal cek = gerbang tertutup bila ada toggle aktif; jangan
+            // diam-diam mengizinkan sesi tanpa gerbang yang diminta user.
+            .getOrDefault(
+                StartGatePolicy.decide(
+                    focusGateEnabled = prefs.focusModeGateEnabled,
+                    apiLevel = 0,
+                    focusModeAvailable = false,
+                    anyAppSuspended = false,
+                    dndEnabled = prefs.dndEnabled,
+                    dndAccessGranted = false,
+                ),
+            )
     }
 
     fun dismissPreCommitment() {
@@ -590,10 +611,10 @@ class ShuuchuuViewModel @Inject constructor(
     }
 
     fun confirmStart() {
-        if (_uiState.value.gateDecision == GateDecision.REQUIRE_GATE_SHEET) {
-            // Gate tertutup: sheet bypass/aktifkan Focus Mode dulu.
-            return
-        }
+        // Gerbang keras: cek ulang segar, bukan status basi dialog.
+        val gate = computeStartGate()
+        _uiState.update { it.copy(startGate = gate) }
+        if (!gate.canStart) return
         val preset = _uiState.value.selectedPreset ?: return
         _uiState.update { it.copy(showPreCommitment = false, banner = null) }
         launchAction { orchestrator.startBlock(preset) }
@@ -720,6 +741,8 @@ class ShuuchuuViewModel @Inject constructor(
     /** Activity kembali ke depan: segarkan izin + sinkronkan timer. */
     fun onResume() {
         refreshPermissions()
+        // Kembali dari pengaturan Focus/DND: status gerbang dicek ulang.
+        refreshStartGate()
         viewModelScope.launch {
             runCatching {
                 val prefs = preferencesStore.preferences.first()

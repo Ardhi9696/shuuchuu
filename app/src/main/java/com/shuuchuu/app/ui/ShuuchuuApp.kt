@@ -47,7 +47,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.shuuchuu.app.core.permission.PermissionIntents
-import com.shuuchuu.app.domain.oslogic.GateDecision
+import com.shuuchuu.app.core.designsystem.shuuchuu
+import com.shuuchuu.app.domain.oslogic.StartGateBlocker
 import com.shuuchuu.app.ui.permissions.PermissionDisclosureDialog
 
 /**
@@ -377,36 +378,21 @@ private fun PreCommitmentDialog(
                     checked = prefs.dndEnabled,
                     onCheckedChange = viewModel::setDnd,
                 )
-                if (state.gateDecision == GateDecision.REQUIRE_GATE_SHEET) {
-                    Text(
-                        text = "Focus Mode OS belum aktif. Anda dapat " +
-                            "mengaktifkannya terlebih dahulu atau langsung " +
-                            "menggunakan penguncian internal Shuuchuu.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Button(
-                        onClick = viewModel::bypassFocusGateAndStart,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Jalankan dengan mode pengunci Shuuchuu")
-                    }
-                    Text(
-                        text = "Untuk mengaktifkan Focus Mode OS, buka " +
-                            "Digital Wellbeing / Focus Mode di pengaturan " +
-                            "perangkat, lalu kembali ke sini.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                StartGateSection(state = state)
             }
         },
         confirmButton = {
             Button(
                 onClick = viewModel::confirmStart,
-                enabled = state.gateDecision == GateDecision.ALLOW,
+                enabled = state.startGate.canStart,
             ) {
-                Text("Mulai Sekarang")
+                Text(
+                    if (state.startGate.canStart) {
+                        "Mulai Sekarang"
+                    } else {
+                        "Aktifkan gerbang dulu"
+                    },
+                )
             }
         },
         dismissButton = {
@@ -439,4 +425,122 @@ private fun PreCommitmentToggle(
             contentDescription = label,
         )
     }
+}
+
+/**
+ * Status gerbang keras di dialog pre-commitment: tiap toggle aktif
+ * menunjukkan Aktif ✓ atau tombol membuka pengaturan OS-nya. Sesi hanya
+ * bisa mulai setelah semua gerbang terpenuhi; mematikan toggle adalah
+ * jalan keluar sadar user.
+ */
+@Composable
+private fun StartGateSection(state: ShuuchuuUiState) {
+    val gate = state.startGate
+    val context = LocalContext.current
+    if (gate.focusRequired) {
+        when {
+            gate.focusActive -> GateStatusRow(
+                text = "✓ Focus Mode OS aktif",
+                ok = true,
+            )
+            !gate.focusSupported -> GateStatusRow(
+                text = "Focus Mode OS tidak terdeteksi di perangkat ini. " +
+                    "Matikan toggle gerbang di atas untuk mulai tanpa " +
+                    "Focus Mode.",
+                ok = false,
+            )
+            else -> {
+                GateStatusRow(
+                    text = "Focus Mode OS belum aktif. Nyalakan dulu, " +
+                        "lalu kembali ke Shuuchuu.",
+                    ok = false,
+                )
+                Button(
+                    onClick = {
+                        openFirstResolvable(
+                            context,
+                            PermissionIntents.focusModeSettingsIntents(context),
+                            "Focus Mode",
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Buka Focus Mode OS")
+                }
+            }
+        }
+    }
+    if (gate.dndRequired) {
+        if (gate.dndAccessGranted) {
+            GateStatusRow(
+                text = "✓ DND siap — Shuuchuu menyalakannya saat sesi mulai",
+                ok = true,
+            )
+        } else {
+            GateStatusRow(
+                text = "Akses Jangan Ganggu belum diberikan. Beri akses " +
+                    "agar DND bisa menyala saat sesi mulai.",
+                ok = false,
+            )
+            Button(
+                onClick = {
+                    openFirstResolvable(
+                        context,
+                        PermissionIntents.dndSettingsIntents(),
+                        "DND",
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Buka Pengaturan DND")
+            }
+        }
+    }
+    if (gate.blockers.isNotEmpty() &&
+        StartGateBlocker.FOCUS_UNSUPPORTED !in gate.blockers
+    ) {
+        Text(
+            text = "Sesi belum bisa mulai sampai gerbang di atas aktif. " +
+                "Atau matikan toggle-nya bila memang tidak ingin memakai " +
+                "gerbang OS.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun GateStatusRow(text: String, ok: Boolean) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (ok) {
+            MaterialTheme.shuuchuu.success
+        } else {
+            MaterialTheme.colorScheme.error
+        },
+    )
+}
+
+/** Coba intent berurutan; yang resolve pertama dibuka, sisanya fallback. */
+private fun openFirstResolvable(
+    context: android.content.Context,
+    intents: List<android.content.Intent>,
+    label: String,
+) {
+    for (intent in intents) {
+        val resolvable = runCatching {
+            context.packageManager.resolveActivity(intent, 0) != null
+        }.onFailure { error ->
+            Log.w("ShuuchuuApp", "Resolve intent $label gagal", error)
+        }.getOrDefault(false)
+        if (!resolvable) continue
+        val opened = runCatching { context.startActivity(intent) }
+            .onFailure { error ->
+                Log.w("ShuuchuuApp", "Membuka pengaturan $label gagal", error)
+            }
+            .isSuccess
+        if (opened) return
+    }
+    Log.w("ShuuchuuApp", "Tidak ada intent pengaturan $label yang resolve")
 }

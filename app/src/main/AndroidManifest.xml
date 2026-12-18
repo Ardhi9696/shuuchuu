@@ -76,6 +76,8 @@
             <action android:name="android.intent.action.SET_ALARM" />
         </intent>
         <package android:name="com.android.systemui" />
+        <!-- Deteksi + buka Focus Mode OS (Digital Wellbeing). -->
+        <package android:name="com.google.android.apps.wellbeing" />
     </queries>
 
     <application
