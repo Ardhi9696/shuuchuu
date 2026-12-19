@@ -22,6 +22,19 @@ object SessionDiagnostics {
     @Volatile var lastForegroundPackage: String = "-"
     @Volatile var lastUpdatedEpochMs: Long = 0L
 
+    /** Hitungan stabilitas sesi terakhir (anti-flicker 1.0.6). */
+    @Volatile var islandInstalls: Int = 0
+    @Volatile var islandRemovals: Int = 0
+    @Volatile var notificationPosts: Int = 0
+    @Volatile var lastIslandRemovalReason: String = "-"
+
+    fun resetStabilityCounters() {
+        islandInstalls = 0
+        islandRemovals = 0
+        notificationPosts = 0
+        lastIslandRemovalReason = "-"
+    }
+
     fun touch() {
         lastUpdatedEpochMs = System.currentTimeMillis()
     }
@@ -41,6 +54,9 @@ object SessionDiagnostics {
             "notifikasi timer=$notificationResult; " +
             "island=$islandResult; " +
             "keputusan overlay=$lastDecision; " +
-            "aplikasi depan terdeteksi=$lastForegroundPackage."
+            "aplikasi depan terdeteksi=$lastForegroundPackage; " +
+            "island dipasang=${islandInstalls}x dilepas=${islandRemovals}x " +
+            "(alasan lepas terakhir: $lastIslandRemovalReason); " +
+            "notifikasi diposting=${notificationPosts}x."
     }
 }

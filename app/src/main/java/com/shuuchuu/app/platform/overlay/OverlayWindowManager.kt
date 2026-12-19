@@ -158,12 +158,12 @@ class OverlayWindowManager @Inject constructor(
     /** Terapkan keputusan overlay; aman dipanggil berulang tiap poll. */
     fun apply(decision: OverlayDecision) {
         if (decision == OverlayDecision.HIDE) {
-            hide()
+            hide("keputusan HIDE")
             return
         }
         if (!permissionChecker.canDrawOverlays()) {
             // Izin dicabut/belum diberikan: degradasi ke in-app saja.
-            hide()
+            hide("izin overlay tidak ada")
             return
         }
         if (composeView != null && currentDecision == decision &&
@@ -174,7 +174,7 @@ class OverlayWindowManager @Inject constructor(
         if (composeView != null && currentDecision == decision) {
             // Window dilepas sistem/OEM diam-diam: pasang ulang.
             Log.w(TAG, "Overlay terlepas dari window; memasang ulang")
-            hide()
+            hide("window dilepas sistem/OEM")
         }
         val islandToIsland = composeView != null &&
             currentDecision.isIsland && decision.isIsland
@@ -192,12 +192,15 @@ class OverlayWindowManager @Inject constructor(
             }
             return
         }
-        hide()
+        hide("ganti keputusan ke $decision")
         show(decision)
     }
 
-    fun hide() {
+    fun hide(reason: String = "diminta") {
         val view = composeView ?: return
+        SessionDiagnostics.islandRemovals++
+        SessionDiagnostics.lastIslandRemovalReason = reason
+        SessionDiagnostics.touch()
         runCatching { windowManager?.removeView(view) }
             .onFailure { Log.w(TAG, "Melepas overlay gagal", it) }
         owners?.destroy()
@@ -312,6 +315,7 @@ class OverlayWindowManager @Inject constructor(
                 "Overlay tampil decision=$decision y=${params.y} " +
                     "w=${params.width} h=${params.height}",
             )
+            SessionDiagnostics.islandInstalls++
             SessionDiagnostics.islandResult =
                 "terpasang decision=$decision y=${params.y}"
             SessionDiagnostics.touch()

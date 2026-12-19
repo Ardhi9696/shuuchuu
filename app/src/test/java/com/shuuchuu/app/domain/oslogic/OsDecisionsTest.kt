@@ -422,4 +422,57 @@ class OsDecisionsTest {
                 )
             }
     }
+
+    @Test
+    fun `stabilizer osilasi pill hide tidak flicker`() {
+        // Bug 1.0.5: detektor bolak-balik membuat pill muncul-hilang.
+        val stabilizer = OverlayStabilizer()
+        val sequence = listOf(
+            OverlayDecision.SHOW_ISLAND_PILL,
+            OverlayDecision.HIDE,
+            OverlayDecision.SHOW_ISLAND_PILL,
+            OverlayDecision.HIDE,
+            OverlayDecision.HIDE,
+            OverlayDecision.SHOW_ISLAND_PILL,
+            OverlayDecision.HIDE,
+            OverlayDecision.HIDE,
+            OverlayDecision.HIDE,
+            OverlayDecision.SHOW_ISLAND_PILL,
+        )
+        val outputs = sequence.map { stabilizer.next(it) }
+        assertTrue(outputs.all { it == OverlayDecision.SHOW_ISLAND_PILL })
+    }
+
+    @Test
+    fun `stabilizer hide stabil empat tick baru melepas pill`() {
+        val stabilizer = OverlayStabilizer()
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_PILL,
+            stabilizer.next(OverlayDecision.SHOW_ISLAND_PILL),
+        )
+        repeat(3) {
+            assertEquals(
+                OverlayDecision.SHOW_ISLAND_PILL,
+                stabilizer.next(OverlayDecision.HIDE),
+            )
+        }
+        assertEquals(
+            OverlayDecision.HIDE,
+            stabilizer.next(OverlayDecision.HIDE),
+        )
+    }
+
+    @Test
+    fun `stabilizer panggilan hide seketika dan expanded seketika`() {
+        val stabilizer = OverlayStabilizer()
+        stabilizer.next(OverlayDecision.SHOW_ISLAND_PILL)
+        assertEquals(
+            OverlayDecision.HIDE,
+            stabilizer.next(OverlayDecision.HIDE, immediateHide = true),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_EXPANDED,
+            stabilizer.next(OverlayDecision.SHOW_ISLAND_EXPANDED),
+        )
+    }
 }

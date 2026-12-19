@@ -19,6 +19,7 @@ import com.shuuchuu.app.domain.oslogic.FlipEvent
 import com.shuuchuu.app.domain.oslogic.OverlayDecision
 import com.shuuchuu.app.MainActivity
 import com.shuuchuu.app.domain.oslogic.OverlayPolicy
+import com.shuuchuu.app.domain.oslogic.OverlayStabilizer
 import com.shuuchuu.app.domain.oslogic.RequiredFlipDecision
 import com.shuuchuu.app.domain.oslogic.RequiredFlipPolicy
 import com.shuuchuu.app.domain.session.OrchestratorOutcome
@@ -89,7 +90,6 @@ class ShuuchuuMonitorService : Service() {
     private var loopJob: Job? = null
     private var screenOn = true
     private var lastSnapshot: SessionSnapshot? = null
-    private var lastNotifiedSecond = -1L
     private var flipPausedForNotification = false
     private var lastNotificationStateKey: String? = null
     private var flipPhaseKey: String? = null
@@ -99,6 +99,8 @@ class ShuuchuuMonitorService : Service() {
     private var flipWasFaceDown = false
     private var flipLastReconcileMs = 0L
     private var wakeLock: PowerManager.WakeLock? = null
+    private val overlayStabilizer = OverlayStabilizer()
+    private var foregroundStarted = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -107,7 +109,8 @@ class ShuuchuuMonitorService : Service() {
                     screenOn = false
                     // Polling berhenti saat layar mati; overlay disembunyikan
                     // supaya bangun layar tidak disambut window basi.
-                    overlayWindowManager.hide()
+                    overlayStabilizer.reset()
+                    overlayWindowManager.hide("layar mati")
                 }
                 Intent.ACTION_SCREEN_ON -> screenOn = true
                 Intent.ACTION_USER_PRESENT -> {
@@ -123,6 +126,7 @@ class ShuuchuuMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        SessionDiagnostics.resetStabilityCounters()
         SessionDiagnostics.serviceAlive = true
         SessionDiagnostics.touch()
         ShuuchuuNotifications.ensureChannels(this)
@@ -172,7 +176,12 @@ class ShuuchuuMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundWithNotification(lastSnapshot)
+        // startForeground sekali per service hidup: memanggilnya tiap
+        // start request membuat notifikasi status bar berkedip di
+        // HyperOS (bug 1.0.5). Update isi lewat notify() ter-throttle.
+        if (!foregroundStarted) {
+            startForegroundWithNotification(lastSnapshot)
+        }
         if (loopJob?.isActive != true) {
             loopJob = scope.launch { runLoop() }
         }
@@ -190,7 +199,9 @@ class ShuuchuuMonitorService : Service() {
         SessionDiagnostics.serviceAlive = false
         SessionDiagnostics.touch()
         loopJob?.cancel()
-        overlayWindowManager.hide()
+        foregroundStarted = false
+        overlayStabilizer.reset()
+        overlayWindowManager.hide("service berhenti")
         overlayWindowManager.onEmergencyExit = null
         overlayWindowManager.onConfirmTransition = null
         overlayWindowManager.onChooseOvertime = null
@@ -218,6 +229,8 @@ class ShuuchuuMonitorService : Service() {
                 startForeground(ShuuchuuNotifications.ID_FOREGROUND, notification)
             }
         }.onSuccess {
+            foregroundStarted = true
+            SessionDiagnostics.notificationPosts++
             SessionDiagnostics.foregroundResult = "berhasil"
             SessionDiagnostics.notificationResult =
                 "terposting via startForeground"
@@ -270,7 +283,9 @@ class ShuuchuuMonitorService : Service() {
 
     private suspend fun shutdown(prefs: SessionPreferences) {
         releaseWakeLock()
-        overlayWindowManager.hide()
+        foregroundStarted = false
+        overlayStabilizer.reset()
+        overlayWindowManager.hide("standby")
         flipPhoneMonitor.stop()
         phaseAlarmScheduler.cancel()
         runCatching { dndController.reconcile(prefs) }
@@ -292,7 +307,7 @@ class ShuuchuuMonitorService : Service() {
                 overlayWindowManager.snapshotFlow.value = outcome.snapshot
                 if (outcome.phaseChanged) {
                     ShuuchuuHaptics(this).playForMode(outcome.snapshot.state.mode)
-                    lastNotifiedSecond = -1L
+                    lastNotificationStateKey = null
                     if (outcome.snapshot.state.mode.isLockMode) {
                         autoLaunchLockScreen()
                     }
@@ -307,7 +322,8 @@ class ShuuchuuMonitorService : Service() {
                 phaseAlarmScheduler.cancel()
                 lastSnapshot = null
                 overlayWindowManager.snapshotFlow.value = null
-                overlayWindowManager.hide()
+                overlayStabilizer.reset()
+                overlayWindowManager.hide("blok selesai")
                 val result = outcome.result
                 ShuuchuuNotifications.notify(
                     this,
@@ -350,14 +366,19 @@ class ShuuchuuMonitorService : Service() {
     }
 
     private fun updateNotification(snapshot: SessionSnapshot) {
-        val second = snapshot.remainingMs / 1_000L
+        // Chronometer sistem menghitung detiknya sendiri; notify()
+        // tiap detik membuat chip/ikon status bar HyperOS berkedip
+        // (bug 1.0.5). Posting ulang hanya saat menit tampil atau
+        // keadaan berubah.
+        val minuteBucket = (snapshot.remainingMs + 59_999L) / 60_000L
+        val overtimeMinute = snapshot.overtimeSec / 60L
         val stateKey = "${snapshot.state.mode}:${snapshot.awaitingConfirm}:" +
             "${snapshot.awaitingFocusDecision}:${snapshot.awaitingRewardGate}:" +
-            "$flipPausedForNotification:${snapshot.overtimeSec}"
-        if (second == lastNotifiedSecond && stateKey == lastNotificationStateKey) {
+            "$flipPausedForNotification:$minuteBucket:$overtimeMinute:" +
+            "${snapshot.state.phaseEndEpochMs}"
+        if (stateKey == lastNotificationStateKey) {
             return
         }
-        lastNotifiedSecond = second
         lastNotificationStateKey = stateKey
         val manager = getSystemService(android.app.NotificationManager::class.java)
         runCatching {
@@ -370,6 +391,7 @@ class ShuuchuuMonitorService : Service() {
                 ),
             )
         }.onSuccess {
+            SessionDiagnostics.notificationPosts++
             SessionDiagnostics.notificationResult = "terposting"
             SessionDiagnostics.touch()
         }.onFailure {
@@ -392,11 +414,12 @@ class ShuuchuuMonitorService : Service() {
         reconcileFlip(prefs)
 
         if (!screenOn) {
-            overlayWindowManager.hide()
+            overlayStabilizer.reset()
+            overlayWindowManager.hide("layar mati")
             return
         }
         val foregroundPackage = foregroundAppDetector.foregroundPackage()
-        val decision = OverlayPolicy.decide(
+        val rawDecision = OverlayPolicy.decide(
             mode = prefs.activeMode,
             foregroundPackage = foregroundPackage,
             ownPackage = packageName,
@@ -415,7 +438,14 @@ class ShuuchuuMonitorService : Service() {
             ownActivityForeground =
                 SessionDiagnostics.activityForeground,
         )
-        SessionDiagnostics.lastDecision = decision.name
+        // Hysteresis anti-flicker: HIDE harus stabil beberapa tick
+        // sebelum pill dilepas; panggilan aktif langsung hide.
+        val decision = overlayStabilizer.next(
+            rawDecision,
+            immediateHide = callStateMonitor.isCallActive(),
+        )
+        SessionDiagnostics.lastDecision =
+            "$decision (mentah $rawDecision)"
         SessionDiagnostics.lastForegroundPackage =
             foregroundPackage ?: "tidak diketahui"
         SessionDiagnostics.touch()
@@ -423,7 +453,8 @@ class ShuuchuuMonitorService : Service() {
             !permissionChecker.canDrawOverlays()
         ) {
             // Izin overlay belum ada/dicabut: penguncian in-app saja.
-            overlayWindowManager.hide()
+            overlayStabilizer.reset()
+            overlayWindowManager.hide("izin overlay tidak ada")
             return
         }
         overlayWindowManager.apply(decision)
@@ -588,21 +619,17 @@ class ShuuchuuMonitorService : Service() {
 /** Helper memulai/menghentikan monitor service dari UI & receiver. */
 object SessionServiceController {
 
-    @Volatile
-    private var lastStartRequestMs: Long = 0L
-
     fun start(context: Context) {
         // UI men-tick 250 ms dan memanggil start tiap outcome;
         // startForegroundService berulang tidak perlu dan bisa
         // memicu pembatasan OEM. Service yang hidup cukup di-tick
         // loop-nya sendiri.
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (SessionDiagnostics.serviceAlive &&
-            now - lastStartRequestMs < 10_000L
-        ) {
+        // Service hidup tidak di-start ulang sama sekali: start
+        // berkala (throttle 10 detik di 1.0.5) memicu onStartCommand
+        // + startForeground berulang dan notifikasi berkedip.
+        if (SessionDiagnostics.serviceAlive) {
             return
         }
-        lastStartRequestMs = now
         // Notifikasi timer diposting langsung juga dari UI, tidak
         // menunggu service tick pertama di latar.
         ShuuchuuNotifications.ensureChannels(context)

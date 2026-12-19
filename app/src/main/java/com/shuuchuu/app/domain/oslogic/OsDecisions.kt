@@ -34,6 +34,59 @@ enum class OverlayDecision {
 }
 
 /**
+ * Penstabil keputusan overlay anti-flicker (1.0.6).
+ *
+ * Detektor UsageEvents bisa bolak-balik antar tick (paket depan
+ * stale, SystemUI saat shade ditarik, launcher) sehingga keputusan
+ * mentah berosilasi SHOW_ISLAND_PILL <-> HIDE dan pill dipasang/
+ * dilepas berkala. Aturannya: menampilkan/membesarkan selalu
+ * seketika, tetapi menyembunyikan island yang sedang tampil butuh
+ * [hideThresholdTicks] keputusan HIDE berurutan. Pengecualian
+ * [immediateHide] (panggilan aktif, standby, layar mati) langsung
+ * menyembunyikan tanpa menunggu.
+ */
+class OverlayStabilizer(
+    private val hideThresholdTicks: Int = DEFAULT_HIDE_THRESHOLD_TICKS,
+) {
+    var current: OverlayDecision = OverlayDecision.HIDE
+        private set
+
+    private var consecutiveHideTicks = 0
+
+    fun next(
+        raw: OverlayDecision,
+        immediateHide: Boolean = false,
+    ): OverlayDecision {
+        if (raw != OverlayDecision.HIDE) {
+            consecutiveHideTicks = 0
+            current = raw
+            return current
+        }
+        if (current == OverlayDecision.HIDE || immediateHide) {
+            consecutiveHideTicks = 0
+            current = OverlayDecision.HIDE
+            return current
+        }
+        consecutiveHideTicks++
+        if (consecutiveHideTicks >= hideThresholdTicks) {
+            consecutiveHideTicks = 0
+            current = OverlayDecision.HIDE
+        }
+        return current
+    }
+
+    fun reset() {
+        current = OverlayDecision.HIDE
+        consecutiveHideTicks = 0
+    }
+
+    companion object {
+        /** 4 tick x 600 ms = HIDE stabil ~2,4 detik sebelum pill lepas. */
+        const val DEFAULT_HIDE_THRESHOLD_TICKS = 4
+    }
+}
+
+/**
  * Keputusan overlay per mode (BR-02, BR-13, BR-18).
  *
  * Pengecualian mutlak — paket sendiri, dialer/telepon, alarm sistem,
