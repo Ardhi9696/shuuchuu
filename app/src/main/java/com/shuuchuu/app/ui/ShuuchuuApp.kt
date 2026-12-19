@@ -94,6 +94,7 @@ fun ShuuchuuApp(viewModel: ShuuchuuViewModel) {
                             onFinishEarly = viewModel::finishEarly,
                             onChooseOvertime = viewModel::chooseOvertime,
                             onChooseRest = viewModel::chooseRest,
+                            onConfirmTransition = viewModel::confirmTransition,
                         )
                     ShuuchuuMode.OFFLINE_REST, ShuuchuuMode.COOLDOWN,
                     ShuuchuuMode.PREPARE_SLEEP,
@@ -102,6 +103,7 @@ fun ShuuchuuApp(viewModel: ShuuchuuViewModel) {
                         wakeHour = state.preferences.wakeHour,
                         wakeMinute = state.preferences.wakeMinute,
                         onEmergencyExit = viewModel::emergencyExit,
+                        onConfirmTransition = viewModel::confirmTransition,
                     )
                     ShuuchuuMode.STANDBY -> StandbyScaffold(state, viewModel)
                 }

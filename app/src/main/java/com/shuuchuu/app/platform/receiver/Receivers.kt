@@ -9,6 +9,7 @@ import com.shuuchuu.app.data.prefs.SessionPreferencesDataStore
 import com.shuuchuu.app.domain.model.ShuuchuuMode
 import com.shuuchuu.app.domain.oslogic.BootRecoveryDecision
 import com.shuuchuu.app.domain.oslogic.BootRecoveryPolicy
+import com.shuuchuu.app.domain.session.PhaseAlarmPolicy
 import com.shuuchuu.app.domain.session.SessionOrchestrator
 import com.shuuchuu.app.platform.alarm.PrepareSleepScheduler
 import com.shuuchuu.app.platform.alarm.SleepAlarmKind
@@ -256,23 +257,34 @@ class PhaseTransitionReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                phaseAlarmController.stopAlarm()
-                runCatching {
-                    when (intent.action) {
-                        ShuuchuuNotifications.ACTION_ALARM_ACK -> Unit
-                        ShuuchuuNotifications.ACTION_ALARM_OVERTIME ->
+                val route = PhaseAlarmPolicy.routeNotificationAction(intent.action)
+                Log.i(TAG, "Aksi notifikasi diterima: $route")
+                val outcome = runCatching {
+                    when (route) {
+                        PhaseAlarmPolicy.NotificationAction.CONFIRM ->
+                            orchestrator.confirmTransition()
+                        PhaseAlarmPolicy.NotificationAction.OVERTIME ->
                             orchestrator.chooseOvertime()
-                        ShuuchuuNotifications.ACTION_ALARM_REST ->
+                        PhaseAlarmPolicy.NotificationAction.REST ->
                             orchestrator.chooseRest()
-                        ShuuchuuNotifications.ACTION_ALARM_OPEN_FOCUS ->
+                        PhaseAlarmPolicy.NotificationAction.OPEN_FOCUS -> {
                             openFocusModeSettings(context)
-                        else -> Log.w(
-                            TAG, "Aksi alarm transisi tak dikenal: ${intent.action}",
-                        )
+                            orchestrator.tick()
+                        }
+                        PhaseAlarmPolicy.NotificationAction.UNKNOWN -> {
+                            Log.w(TAG, "Aksi tak dikenal: ${intent.action}")
+                            orchestrator.tick()
+                        }
                     }
-                }.onFailure { Log.e(TAG, "Menangani aksi alarm transisi gagal", it) }
+                }.onFailure {
+                    Log.e(TAG, "Menangani aksi notifikasi gagal: $route", it)
+                }.getOrNull()
+                // Controller membisukan hanya bila keadaan menunggu
+                // benar-benar selesai; gerbang Reward yang masih
+                // tertutup tetap berbunyi/menunggu.
+                outcome?.let { phaseAlarmController.onOutcome(it) }
                 val prefs = runCatching { orchestrator.currentPreferences() }
-                    .onFailure { Log.e(TAG, "Membaca preferensi pasca-aksi alarm gagal", it) }
+                    .onFailure { Log.e(TAG, "Membaca preferensi pasca-aksi gagal", it) }
                     .getOrNull()
                 if (prefs != null && prefs.activeMode != ShuuchuuMode.STANDBY) {
                     SessionServiceController.start(context)

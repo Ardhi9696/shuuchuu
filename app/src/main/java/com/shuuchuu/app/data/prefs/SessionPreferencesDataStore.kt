@@ -41,6 +41,9 @@ data class SessionPreferences(
     val snoozeUsedDate: String = "",
     val preLockDndFilter: Int = -1,
     val focusGateBypassed: Boolean = false,
+    /** Transisi selesai yang menunggu confirm user (persisten). */
+    val pendingTransitionTo: ShuuchuuMode? = null,
+    val pendingTransitionSinceEpochMs: Long = 0L,
     // Gamifikasi
     val allTimeExp: Long = 0L,
     val seasonExp: Long = 0L,
@@ -131,6 +134,8 @@ class SessionPreferencesDataStore @Inject constructor(
             prefs[Keys.IS_OVERTIME] = false
             prefs[Keys.CURRENT_PHASE_CLEAN] = true
             prefs[Keys.SLEEP_NIGHT_DATE] = sleepNightDate
+            prefs.remove(Keys.PENDING_TRANSITION_TO)
+            prefs.remove(Keys.PENDING_TRANSITION_SINCE_EPOCH_MS)
         }
     }
 
@@ -162,6 +167,22 @@ class SessionPreferencesDataStore @Inject constructor(
             prefs[Keys.BLOCKED_NOTIF_COUNTER] = 0
             prefs[Keys.SLEEP_NIGHT_DATE] = ""
             prefs[Keys.FOCUS_GATE_BYPASSED] = false
+            prefs.remove(Keys.PENDING_TRANSITION_TO)
+            prefs.remove(Keys.PENDING_TRANSITION_SINCE_EPOCH_MS)
+        }
+    }
+
+    suspend fun setPendingTransition(to: ShuuchuuMode, sinceEpochMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PENDING_TRANSITION_TO] = to.name
+            prefs[Keys.PENDING_TRANSITION_SINCE_EPOCH_MS] = sinceEpochMs
+        }
+    }
+
+    suspend fun clearPendingTransition() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.PENDING_TRANSITION_TO)
+            prefs.remove(Keys.PENDING_TRANSITION_SINCE_EPOCH_MS)
         }
     }
 
@@ -294,6 +315,8 @@ class SessionPreferencesDataStore @Inject constructor(
         val SNOOZE_USED_DATE = stringPreferencesKey("snooze_used_date")
         val PRE_LOCK_DND_FILTER = intPreferencesKey("pre_lock_dnd_filter")
         val FOCUS_GATE_BYPASSED = booleanPreferencesKey("focus_gate_bypassed")
+        val PENDING_TRANSITION_TO = stringPreferencesKey("pending_transition_to")
+        val PENDING_TRANSITION_SINCE_EPOCH_MS = longPreferencesKey("pending_transition_since_epoch_ms")
         val ALL_TIME_EXP = longPreferencesKey("all_time_exp")
         val SEASON_EXP = longPreferencesKey("season_exp")
         val CURRENT_SEASON_ID = intPreferencesKey("current_season_id")
@@ -338,6 +361,10 @@ internal fun Preferences.toSessionPreferences(): SessionPreferences {
         snoozeUsedDate = this[keys.SNOOZE_USED_DATE] ?: defaults.snoozeUsedDate,
         preLockDndFilter = this[keys.PRE_LOCK_DND_FILTER] ?: defaults.preLockDndFilter,
         focusGateBypassed = this[keys.FOCUS_GATE_BYPASSED] ?: defaults.focusGateBypassed,
+        pendingTransitionTo = this[keys.PENDING_TRANSITION_TO]
+            ?.let { runCatching { ShuuchuuMode.valueOf(it) }.getOrNull() },
+        pendingTransitionSinceEpochMs =
+            this[keys.PENDING_TRANSITION_SINCE_EPOCH_MS] ?: 0L,
         allTimeExp = this[keys.ALL_TIME_EXP] ?: defaults.allTimeExp,
         seasonExp = this[keys.SEASON_EXP] ?: defaults.seasonExp,
         currentSeasonId = this[keys.CURRENT_SEASON_ID] ?: defaults.currentSeasonId,

@@ -11,17 +11,19 @@ import com.shuuchuu.app.MainActivity
 import com.shuuchuu.app.R
 import com.shuuchuu.app.domain.model.ShuuchuuMode
 import com.shuuchuu.app.domain.session.SessionSnapshot
+import com.shuuchuu.app.domain.session.PhaseAlarmPolicy
 import com.shuuchuu.app.domain.session.TimerFormat
+import com.shuuchuu.app.platform.receiver.PhaseTransitionReceiver
 
 /** Kanal & pembangun notifikasi Shuuchuu (service, tidur, ringkasan). */
 object ShuuchuuNotifications {
     const val CHANNEL_SESSION = "shuuchuu_session"
     const val CHANNEL_SLEEP = "shuuchuu_sleep"
     const val CHANNEL_SUMMARY = "shuuchuu_summary"
-    const val CHANNEL_ALARM = "shuuchuu_phase_alarm"
+    const val CHANNEL_ALARM = "shuuchuu_phase_alarm_v2"
 
     /** Aksi notifikasi alarm transisi (ditangani PhaseTransitionReceiver). */
-    const val ACTION_ALARM_ACK = "com.shuuchuu.app.action.ALARM_ACK"
+    const val ACTION_ALARM_CONFIRM = "com.shuuchuu.app.action.ALARM_CONFIRM"
     const val ACTION_ALARM_OVERTIME = "com.shuuchuu.app.action.ALARM_OVERTIME"
     const val ACTION_ALARM_REST = "com.shuuchuu.app.action.ALARM_REST"
     const val ACTION_ALARM_OPEN_FOCUS = "com.shuuchuu.app.action.ALARM_OPEN_FOCUS"
@@ -63,10 +65,14 @@ object ShuuchuuNotifications {
             ).apply {
                 description = "Alarm bunyi + notifikasi ngambang saat fase " +
                     "selesai dan berpindah"
-                // Bunyi dimainkan PhaseAlarmController lewat stream
-                // ALARM; kanal sendiri senyap agar tidak dobel.
+                // Kanal v2: kanal lama senyap/tanpa getar membuat
+                // heads-up tidak peek dan importance-nya tidak bisa
+                // dinaikkan setelah terbuat di perangkat user.
+                // Getar kanal memicu peek; ringtone loop dimainkan
+                // PhaseAlarmController sampai confirm.
                 setSound(null, null)
-                enableVibration(false)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0L, 250L, 150L, 250L)
                 // Lolos DND yang dipasang Shuuchuu sendiri (butuh akses
                 // kebijakan notifikasi; tanpa itu sistem mengabaikan).
                 setBypassDnd(true)
@@ -105,6 +111,8 @@ object ShuuchuuNotifications {
             when {
                 it.awaitingFocusDecision ->
                     "Fokus selesai. Pilih overtime atau mulai istirahat."
+                it.awaitingConfirm ->
+                    "Menunggu confirm untuk pindah sesi."
                 it.overtimeSec > 0 ->
                     "Overtime ${TimerFormat.formatOvertimeSec(it.overtimeSec)}" +
                         " · ${it.presetName}"
@@ -147,8 +155,10 @@ object ShuuchuuNotifications {
             .build()
 
     /**
-     * Notifikasi ngambang alarm transisi. [focusDecision] = pilihan
-     * Oke/Overtime; selain itu tombol Oke untuk membisukan alarm.
+     * Notifikasi ngambang alarm transisi. Aksi memakai PendingIntent
+     * broadcast EKSPLISIT ke PhaseTransitionReceiver; intent implisit
+     * setPackage saja tidak ter-resolve ke receiver tanpa intent-filter
+     * (akar bug tap notifikasi tidak berpengaruh).
      */
     fun phaseAlarmNotification(
         context: Context,
@@ -156,6 +166,7 @@ object ShuuchuuNotifications {
         body: String,
         focusDecision: Boolean,
         rewardGate: Boolean = false,
+        confirmTo: ShuuchuuMode? = null,
     ): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_ALARM)
             .setSmallIcon(R.drawable.ic_stat_shuuchuu)
@@ -163,32 +174,41 @@ object ShuuchuuNotifications {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(false)
+            .setVibrate(longArrayOf(0L, 250L, 150L, 250L))
             .setContentIntent(mainActivityIntent(context))
-            .setDeleteIntent(alarmActionIntent(context, ACTION_ALARM_ACK, 21))
-        if (rewardGate) {
-            builder.addAction(
-                0, "Buka Focus Mode OS",
-                alarmActionIntent(context, ACTION_ALARM_OPEN_FOCUS, 24),
+        when {
+            rewardGate -> {
+                builder.addAction(
+                    0, "Buka Focus Mode OS",
+                    alarmActionIntent(context, ACTION_ALARM_OPEN_FOCUS, 24),
+                )
+                builder.addAction(
+                    0, PhaseAlarmPolicy.confirmLabel(ShuuchuuMode.REWARD),
+                    alarmActionIntent(context, ACTION_ALARM_CONFIRM, 21),
+                )
+            }
+            focusDecision -> {
+                builder.addAction(
+                    0, "Oke, Istirahat",
+                    alarmActionIntent(context, ACTION_ALARM_REST, 22),
+                )
+                builder.addAction(
+                    0, "Overtime",
+                    alarmActionIntent(context, ACTION_ALARM_OVERTIME, 23),
+                )
+            }
+            confirmTo != null -> builder.addAction(
+                0, PhaseAlarmPolicy.confirmLabel(confirmTo),
+                alarmActionIntent(context, ACTION_ALARM_CONFIRM, 21),
             )
-            builder.addAction(
+            else -> builder.addAction(
                 0, "Oke",
-                alarmActionIntent(context, ACTION_ALARM_ACK, 21),
-            )
-        } else if (focusDecision) {
-            builder.addAction(
-                0, "Oke, Istirahat",
-                alarmActionIntent(context, ACTION_ALARM_REST, 22),
-            )
-            builder.addAction(
-                0, "Overtime",
-                alarmActionIntent(context, ACTION_ALARM_OVERTIME, 23),
-            )
-        } else {
-            builder.addAction(
-                0, "Oke",
-                alarmActionIntent(context, ACTION_ALARM_ACK, 21),
+                alarmActionIntent(context, ACTION_ALARM_CONFIRM, 21),
             )
         }
         return builder.build()
@@ -199,7 +219,9 @@ object ShuuchuuNotifications {
         action: String,
         requestCode: Int,
     ): PendingIntent {
-        val intent = Intent(action).setPackage(context.packageName)
+        val intent = Intent(context, PhaseTransitionReceiver::class.java).apply {
+            this.action = action
+        }
         return PendingIntent.getBroadcast(
             context,
             requestCode,

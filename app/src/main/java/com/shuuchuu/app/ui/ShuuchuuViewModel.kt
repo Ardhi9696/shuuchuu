@@ -771,20 +771,14 @@ class ShuuchuuViewModel @Inject constructor(
         launchAction { orchestrator.startPrepareSleep(duration) }
     }
 
-    fun chooseOvertime() {
-        phaseAlarmController.stopAlarm()
-        launchAction { orchestrator.chooseOvertime() }
-    }
+    fun chooseOvertime() = launchAction { orchestrator.chooseOvertime() }
 
-    fun chooseRest() {
-        phaseAlarmController.stopAlarm()
-        launchAction { orchestrator.chooseRest() }
-    }
+    fun chooseRest() = launchAction { orchestrator.chooseRest() }
 
-    fun finishEarly() {
-        phaseAlarmController.stopAlarm()
-        launchAction { orchestrator.finishEarly() }
-    }
+    fun confirmTransition() =
+        launchAction { orchestrator.confirmTransition() }
+
+    fun finishEarly() = launchAction { orchestrator.finishEarly() }
 
     fun emergencyExit() = launchAction { orchestrator.emergencyExit() }
 

@@ -33,8 +33,10 @@ data class SessionSnapshot(
     val overtimeSec: Long,
     /** FOCUS menyentuh 00:00 dan menunggu pilihan overtime / istirahat. */
     val awaitingFocusDecision: Boolean,
-    /** Sisa detik jendela keputusan sebelum otomatis istirahat. */
-    val focusDecisionRemainingSec: Long = 0L,
+    /** Transisi timer selesai menunggu confirm user. */
+    val awaitingConfirm: Boolean = false,
+    val pendingTransitionTo: ShuuchuuMode? = null,
+    val confirmWaitSec: Long = 0L,
     /** REST selesai tapi REWARD menunggu Focus Mode OS dimatikan. */
     val awaitingRewardGate: Boolean = false,
     /** Sudah berapa detik menunggu gerbang Reward. */
@@ -369,13 +371,12 @@ class SessionOrchestrator(
                         endElapsedMs = nowElapsed + recovery.remainingMs,
                     )
                 }
-                is RebootRecovery.CloseAsRecovered ->
-                    // Fase berakhir saat perangkat mati: tutup diam-diam,
-                    // alarm transisi tidak berbunyi berjam-jam kemudian.
-                    return@withLock finishCurrentPhaseLocked(
-                        TransitionTrigger.PHASE_TIMER_FINISHED,
-                        suppressTransitionAlarm = true,
-                    )
+                is RebootRecovery.CloseAsRecovered -> {
+                    // Fase berakhir saat perangkat mati: jangan pindah
+                    // diam-diam; masuk menunggu confirm persisten.
+                    setPendingForCurrentPhaseLocked(prefs)
+                    return@withLock runningOutcome()
+                }
                 RebootRecovery.NoActiveSession -> return@withLock OrchestratorOutcome.Idle
             }
         }
@@ -400,6 +401,44 @@ class SessionOrchestrator(
         finishCurrentPhaseLocked(TransitionTrigger.USER_FINISH_EARLY)
     }
 
+    /** Confirm transisi yang menunggu; timer fase berikutnya baru mulai. */
+    suspend fun confirmTransition(): OrchestratorOutcome = mutex.withLock {
+        val prefs = currentPreferences()
+        val to = prefs.pendingTransitionTo
+            ?: throw IllegalStateException("Tidak ada transisi menunggu confirm")
+        if (to == ShuuchuuMode.REWARD && RewardGatePolicy.decide(
+                gateEnabled = prefs.focusModeGateEnabled,
+                focusModeActive = focusModeActive(),
+                focusModeAvailable = focusModeAvailable(),
+            ) == RewardGateDecision.WAIT_FOCUS_OFF
+        ) {
+            return@withLock runningOutcome()
+        }
+        preferencesStore.clearPendingTransition()
+        finishCurrentPhaseLocked(
+            TransitionTrigger.PHASE_TIMER_FINISHED,
+            suppressTransitionAlarm = true,
+        )
+    }
+
+    private suspend fun setPendingForCurrentPhaseLocked(
+        prefs: SessionPreferences,
+    ): OrchestratorOutcome {
+        val cycles = presetById(prefs.activePresetId)?.cyclesPerBlock ?: 1
+        val to = when (prefs.activeMode) {
+            ShuuchuuMode.COOLDOWN, ShuuchuuMode.PREPARE_SLEEP -> ShuuchuuMode.STANDBY
+            else -> ShuuchuuStateMachine.nextModeAfterTimerFinished(
+                prefs.activeMode, prefs.cycleIndex, cycles,
+            ) ?: throw IllegalStateException(
+                "Mode ${prefs.activeMode} tidak punya fase berikutnya",
+            )
+        }
+        if (prefs.pendingTransitionTo != to) {
+            preferencesStore.setPendingTransition(to, clock.currentTimeMillis())
+        }
+        return runningOutcome()
+    }
+
     /**
      * Selesai lebih cepat:
      * - FOCUS ≥ 10 menit → lanjut OFFLINE_REST.
@@ -421,8 +460,15 @@ class SessionOrchestrator(
                     finishCurrentPhaseLocked(TransitionTrigger.USER_FINISH_EARLY)
                 }
             }
-            ShuuchuuMode.REWARD ->
-                finishCurrentPhaseLocked(TransitionTrigger.USER_FINISH_EARLY)
+            ShuuchuuMode.REWARD -> {
+                val pending = prefs.pendingTransitionTo != null
+                if (pending) preferencesStore.clearPendingTransition()
+                finishCurrentPhaseLocked(
+                    if (pending) TransitionTrigger.PHASE_TIMER_FINISHED
+                    else TransitionTrigger.USER_FINISH_EARLY,
+                    suppressTransitionAlarm = pending,
+                )
+            }
             else -> throw IllegalStateException(
                 "Selesai lebih cepat tidak tersedia di mode ${prefs.activeMode}",
             )
@@ -444,45 +490,39 @@ class SessionOrchestrator(
         val prefs = currentPreferences()
         if (prefs.activeMode == ShuuchuuMode.STANDBY) return OrchestratorOutcome.Idle
         val state = activeState(prefs)
-        // Gerbang Reward: REST selesai tapi Focus Mode OS masih ON.
-        // REWARD belum mulai; tunggu sampai terdeteksi OFF (tick
-        // berikutnya langsung transisi + alarm konfirmasi). Batasnya
-        // hard-timeout kunci BR-09 lewat evaluate() di bawah.
-        if (prefs.activeMode == ShuuchuuMode.OFFLINE_REST &&
-            prefs.cycleIndex >= state.cyclesPerBlock &&
-            timerEngine.remainingMs(state) == 0L &&
-            RewardGatePolicy.decide(
-                gateEnabled = prefs.focusModeGateEnabled,
-                focusModeActive = focusModeActive(),
-                focusModeAvailable = focusModeAvailable(),
-            ) == RewardGateDecision.WAIT_FOCUS_OFF &&
-            clock.elapsedRealtimeMs() - prefs.phaseStartElapsedMs <
-            TimerEngine.LOCK_HARD_TIMEOUT_MS
-        ) {
+        // Menunggu confirm persisten: fase berikutnya belum jalan dan
+        // tidak pindah diam-diam. Pengecualian keselamatan BR-09:
+        // mode kunci yang melewati hard-timeout tetap failsafe.
+        if (prefs.pendingTransitionTo != null) {
+            val hardMs = timerEngine.hardTimeoutMs(prefs.activeMode)
+            val elapsedMs = clock.elapsedRealtimeMs() - prefs.phaseStartElapsedMs
+            if (hardMs != null && elapsedMs >= hardMs) {
+                preferencesStore.clearPendingTransition()
+                return finishCurrentPhaseLocked(
+                    TransitionTrigger.HARD_TIMEOUT_FAILSAFE,
+                    hardTimeout = true,
+                )
+            }
             return runningOutcome()
-        }
-        // Jendela keputusan FOCUS habis tanpa respons: default Oke,
-        // otomatis istirahat (alarm transisi ikut berbunyi).
-        if (prefs.activeMode == ShuuchuuMode.FOCUS &&
-            PhaseAlarmPolicy.focusDecisionExpired(
-                overtimeSec = timerEngine.overtimeSec(state),
-                overtimeChosen = prefs.isOvertime,
-            )
-        ) {
-            return finishCurrentPhaseLocked(TransitionTrigger.PHASE_TIMER_FINISHED)
         }
         return when (timerEngine.evaluate(state)) {
             is TimerEvaluation.Running -> runningOutcome()
             is TimerEvaluation.OvertimeRunning -> runningOutcome()
             TimerEvaluation.OvertimeLimitReached ->
-                finishCurrentPhaseLocked(TransitionTrigger.OVERTIME_LIMIT_REACHED)
+                setPendingForCurrentPhaseLocked(prefs)
             is TimerEvaluation.HardTimeoutFailsafe ->
                 finishCurrentPhaseLocked(
                     TransitionTrigger.HARD_TIMEOUT_FAILSAFE,
                     hardTimeout = true,
                 )
             TimerEvaluation.PhaseFinished ->
-                finishCurrentPhaseLocked(TransitionTrigger.PHASE_TIMER_FINISHED)
+                // FOCUS 00:00 adalah pilihan Oke/Overtime, bukan pending
+                // generik; fase lain menunggu confirm eksplisit.
+                if (prefs.activeMode == ShuuchuuMode.FOCUS) {
+                    runningOutcome()
+                } else {
+                    setPendingForCurrentPhaseLocked(prefs)
+                }
         }
     }
 
@@ -513,12 +553,20 @@ class SessionOrchestrator(
                 overtimeSec = overtime,
                 awaitingFocusDecision =
                     prefs.activeMode == ShuuchuuMode.FOCUS &&
-                        remaining == 0L && !prefs.isOvertime,
-                focusDecisionRemainingSec =
-                    PhaseAlarmPolicy.focusDecisionRemainingSec(overtime),
+                        remaining == 0L && !prefs.isOvertime &&
+                        prefs.pendingTransitionTo == null,
+                awaitingConfirm = prefs.pendingTransitionTo != null,
+                pendingTransitionTo = prefs.pendingTransitionTo,
+                confirmWaitSec = if (prefs.pendingTransitionSinceEpochMs > 0L) {
+                    ((clock.currentTimeMillis() -
+                        prefs.pendingTransitionSinceEpochMs) / 1_000L)
+                        .coerceAtLeast(0L)
+                } else {
+                    0L
+                },
                 awaitingRewardGate = prefs.activeMode ==
                     ShuuchuuMode.OFFLINE_REST &&
-                    prefs.cycleIndex >= state.cyclesPerBlock &&
+                    prefs.pendingTransitionTo == ShuuchuuMode.REWARD &&
                     remaining == 0L &&
                     RewardGatePolicy.decide(
                         gateEnabled = prefs.focusModeGateEnabled,
@@ -528,8 +576,9 @@ class SessionOrchestrator(
                 rewardGateWaitSec = if (prefs.activeMode ==
                     ShuuchuuMode.OFFLINE_REST && remaining == 0L
                 ) {
-                    ((clock.elapsedRealtimeMs() - prefs.phaseEndElapsedMs) /
-                        1_000L).coerceAtLeast(0L)
+                    ((clock.currentTimeMillis() -
+                        prefs.pendingTransitionSinceEpochMs) / 1_000L)
+                        .coerceAtLeast(0L)
                 } else {
                     0L
                 },

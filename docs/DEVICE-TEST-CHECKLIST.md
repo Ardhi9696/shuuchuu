@@ -54,8 +54,9 @@ Jangan menelepon nomor darurat sungguhan untuk D-17.
 | D-31 | §6.8 | Di ruang gelap, OFFLINE_REST di layar OLED | Latar hitam pekat menyatu bezel; layar mati sendiri sesuai timeout sistem |
 | D-32 | §6.8 | TalkBack menyala: jelajahi 4 tab, mulai sesi, Emergency Exit. Lalu font sistem 1,5× dan 2,0× di lebar 360dp | Semua kontrol berlabel Indonesia jelas; tidak ada teks terpotong/tumpang tindih |
 | D-33 | Alarm transisi | Install bersih: onboarding slide tema | Chip Sistem terpilih, tampilan mengikuti perangkat; ketuk Sumi/Washi berubah saat itu juga |
-| D-34 | Alarm transisi | FOCUS selesai dengan aplikasi di latar + layar mati, volume alarm terdengar | Alarm berbunyi + notifikasi ngambang "Fokus selesai" dengan Oke, Istirahat / Overtime; tekan salah satu, bunyi berhenti |
-| D-35 | Alarm transisi | FOCUS selesai, jangan respons 60 detik | Alarm berhenti ≤30 detik; setelah 60 detik otomatis masuk Istirahat No HP |
-| D-36 | Alarm transisi | Selesaikan REST, REWARD, COOLDOWN (termasuk saat overlay kunci & DND Shuuchuu aktif) | Tiap transisi berbunyi alarm + heads-up fase berikutnya; tombol Oke membisukan; telepon aktif tidak ditimpa bunyi |
-| D-37 | Gerbang Reward | Gerbang Focus aktif, Focus Mode OS ON, selesaikan FOCUS+REST | Alarm + layar "Matikan Focus Mode OS", REWARD belum jalan; tombol membuka Wellbeing tanpa tertutup overlay; matikan Focus, REWARD mulai otomatis + DND pulih |
-| D-38 | Alarm Reward | Selama REWARD buka aplikasi lain / matikan layar sampai timer habis | Alarm langsung bunyi + heads-up "Reward selesai", COOLDOWN mulai otomatis, Oke membisukan |
+| D-34 | Alarm transisi | FOCUS selesai layar menyala di aplikasi lain, lalu ulangi dari lockscreen | Heads-up muncul; tap Oke, Istirahat/Overtime di notifikasi benar-benar menjalankan pilihan dan ringtone berhenti |
+| D-35 | Confirm transisi | FOCUS/REWARD selesai, jangan respons beberapa menit | Ringtone tetap berulang, tidak pindah sesi otomatis; lama menunggu tampil; confirm baru timer berikutnya jalan |
+| D-36 | Alarm transisi | Selesaikan REST, REWARD, COOLDOWN, Prepare Sleep (overlay & DND Shuuchuu aktif) | Tiap fase menunggu confirm di layar/notifikasi; ringtone berhenti hanya setelah confirm; telepon aktif tidak ditimpa bunyi |
+| D-37 | Gerbang Reward | Gerbang Focus aktif, Focus Mode OS ON, selesaikan FOCUS+REST | Alarm + layar "Matikan Focus Mode OS", REWARD belum jalan; tombol membuka Wellbeing tanpa tertutup overlay; matikan Focus lalu tekan Oke, Mulai Reward; DND pulih |
+| D-38 | Alarm Reward | Selama REWARD buka aplikasi lain / matikan layar sampai timer habis | Ringtone langsung bunyi + heads-up "Reward selesai"; COOLDOWN belum jalan sampai Oke, Masuk Transisi ditekan |
+| D-39 | Confirm recovery | Saat menunggu confirm Reward/Transisi, kill proses lalu buka lagi (dan reboot bila bisa) | Keadaan menunggu + lama menunggu pulih, ringtone/notifikasi muncul lagi, confirm menjalankan fase berikutnya |

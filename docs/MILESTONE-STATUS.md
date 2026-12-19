@@ -437,3 +437,31 @@ implementasi yang diambil di M0–M6.
   siklus Blok berikutnya tidak digerbang. Alarm REWARD selesai →
   COOLDOWN berbunyi langsung saat timer habis, termasuk dari
   aplikasi lain/layar mati (service tick).
+
+## Fix notifikasi/confirm/ringtone v1.0.2 (2026-12-19, uji perangkat)
+
+- Akar tap aksi notifikasi tidak berpengaruh: PendingIntent broadcast
+  hanya `Intent(action).setPackage(...)` ke receiver manifest tanpa
+  intent-filter, sehingga tidak ter-resolve. Sekarang intent eksplisit
+  ke `PhaseTransitionReceiver`, routing aksi murni teruji, kegagalan
+  dicatat log dan alarm hanya berhenti bila menunggu benar-benar usai.
+- Heads-up: kanal lama `shuuchuu_phase_alarm` senyap + tanpa getar
+  sehingga tidak peek dan importance tidak bisa diubah setelah
+  terbuat. Kanal baru `shuuchuu_phase_alarm_v2` IMPORTANCE_HIGH,
+  getar, kategori alarm, visibility public, bypass DND; builder
+  PRIORITY_HIGH. Tanpa USE_FULL_SCREEN_INTENT (floating cukup dan
+  menghindari deklarasi Play khusus alarm/panggilan); OEM/lockscreen
+  tetap dapat menahan peek sesuai pengaturan user.
+- Confirm persisten: transisi timer selesai (REST→FOCUS/REWARD,
+  REWARD→COOLDOWN, COOLDOWN→STANDBY, PREPARE_SLEEP→STANDBY, overtime
+  cap→REST) berhenti di `pending_transition_to` DataStore. Timer
+  berikutnya belum jalan, lama menunggu tampil, pulih setelah process
+  death/reboot, EXP fase dihitung sekali saat confirm dengan durasi
+  terencana. FOCUS 00:00 tetap pilihan Oke/Overtime tanpa auto-rest.
+  Gerbang Reward: Focus OFF saja tidak cukup, tetap confirm. Satu-
+  satunya pindah tanpa confirm adalah hard-timeout keselamatan mode
+  kunci BR-09 dan aksi manual/emergency user sendiri.
+- Nada: ringtone default TYPE_RINGTONE loop lewat USAGE_ALARM (DND
+  alarm-saja Shuuchuu tidak membisukan), getar berulang tiap 5 detik,
+  berhenti hanya setelah confirm/pilihan; panggilan aktif membisukan
+  sementara lalu lanjut bila masih menunggu.

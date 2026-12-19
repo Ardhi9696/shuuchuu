@@ -75,6 +75,7 @@ fun LockOverlayScreen(
     wakeHour: Int,
     wakeMinute: Int,
     onEmergencyExit: () -> Unit,
+    onConfirmTransition: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val mode = snapshot.state.mode
@@ -120,8 +121,12 @@ fun LockOverlayScreen(
         snapshot.awaitingRewardGate ->
             "Istirahat selesai. Matikan Focus Mode OS dulu supaya " +
                 "Reward bisa mulai — aplikasi reward masih tersuspend. " +
-                "Sudah menunggu ${snapshot.rewardGateWaitSec} detik; " +
-                "Reward mulai otomatis begitu Focus mati."
+                "Sudah menunggu ${snapshot.confirmWaitSec} detik; " +
+                "setelah Focus mati tekan Oke, Mulai Reward."
+        snapshot.awaitingConfirm ->
+            "Fase selesai. Sudah menunggu ${snapshot.confirmWaitSec} " +
+                "detik. Tekan Oke untuk pindah sesi; timer berikutnya " +
+                "belum jalan."
         mode == ShuuchuuMode.OFFLINE_REST ->
             REST_MICROCOPY[((elapsedMs / 30_000L) % REST_MICROCOPY.size).toInt()]
         mode == ShuuchuuMode.COOLDOWN ->
@@ -166,6 +171,21 @@ fun LockOverlayScreen(
                 color = ShuuchuuPalette.LockTextMuted,
                 textAlign = TextAlign.Center,
             )
+            if (snapshot.awaitingConfirm && !snapshot.awaitingRewardGate) {
+                Button(
+                    onClick = onConfirmTransition,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(
+                        com.shuuchuu.app.domain.session.PhaseAlarmPolicy
+                            .confirmLabel(
+                                snapshot.pendingTransitionTo
+                                    ?: ShuuchuuMode.STANDBY,
+                            ),
+                    )
+                }
+            }
             if (snapshot.awaitingRewardGate) {
                 val context = LocalContext.current
                 Button(
@@ -188,6 +208,13 @@ fun LockOverlayScreen(
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text("Buka Focus Mode OS")
+                }
+                Button(
+                    onClick = onConfirmTransition,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text("Oke, Mulai Reward")
                 }
             }
             if (snapshot.state.blockedNotifCounter > 0) {

@@ -36,8 +36,8 @@ import com.shuuchuu.app.domain.session.TimerFormat
  * Layar sesi aktif FOCUS & REWARD (M2).
  * - FOCUS: cincin vermilion, selesai lebih cepat (konfirmasi anti-guilt
  *   bila < 10 menit), pilihan overtime saat 00:00 (cap +30:00).
- * - REWARD: cincin emas Kin, TANPA tombol +5 menit (BR-03), selesai
- *   otomatis di 00:00 atau tombol Selesai & Masuk Transisi.
+ * - REWARD: cincin emas Kin, TANPA tombol +5 menit (BR-03); di
+ *   00:00 menunggu confirm sebelum masuk Transisi.
  */
 @Composable
 fun ActiveSessionScreen(
@@ -45,6 +45,7 @@ fun ActiveSessionScreen(
     onFinishEarly: () -> Unit,
     onChooseOvertime: () -> Unit,
     onChooseRest: () -> Unit = onFinishEarly,
+    onConfirmTransition: () -> Unit = onFinishEarly,
     modifier: Modifier = Modifier,
 ) {
     val mode = snapshot.state.mode
@@ -66,6 +67,7 @@ fun ActiveSessionScreen(
         TimerFormat.formatRemainingMs(snapshot.remainingMs)
     }
     val phaseLabel = when {
+        snapshot.awaitingConfirm -> "MENUNGGU CONFIRM"
         snapshot.awaitingFocusDecision -> "FOKUS SELESAI"
         overtimeActive -> "OVERTIME FOKUS"
         isFocus -> "FOKUS · Siklus ${snapshot.state.cycleIndex}/${snapshot.state.cyclesPerBlock}"
@@ -108,17 +110,19 @@ fun ActiveSessionScreen(
             Spacer(Modifier.height(ShuuchuuSpacing.xl))
             Text(
                 text = when {
+                    snapshot.awaitingConfirm ->
+                        "Reward selesai. Sudah menunggu " +
+                            "${snapshot.confirmWaitSec} detik. Tekan Oke " +
+                            "untuk masuk Transisi; timer Transisi belum jalan."
                     snapshot.awaitingFocusDecision ->
                         "Waktu fokus selesai. Oke masuk jeda No HP, atau " +
-                            "lanjut overtime? Tanpa pilihan, otomatis " +
-                            "istirahat dalam " +
-                            "${snapshot.focusDecisionRemainingSec} detik."
+                            "lanjut overtime? Tidak pindah otomatis."
                     overtimeActive ->
-                        "Overtime berjalan, maksimal +30:00 lalu otomatis " +
-                            "masuk jeda. Menit overtime tetap memberi EXP."
+                        "Overtime berjalan, maksimal +30:00 lalu menunggu " +
+                            "confirm istirahat. Menit overtime tetap memberi EXP."
                     isFocus -> "Belajar bersih. Jeda No HP menunggu setelah ini."
-                    else -> "Nikmati hadiahmu. Transisi dimulai otomatis " +
-                        "saat timer habis."
+                    else -> "Nikmati hadiahmu. Saat timer habis, kamu " +
+                        "confirm dulu sebelum masuk Transisi."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -135,6 +139,21 @@ fun ActiveSessionScreen(
             Spacer(Modifier.weight(1f))
 
             when {
+                snapshot.awaitingConfirm -> {
+                    Button(
+                        onClick = onConfirmTransition,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(
+                            com.shuuchuu.app.domain.session.PhaseAlarmPolicy
+                                .confirmLabel(
+                                    snapshot.pendingTransitionTo
+                                        ?: ShuuchuuMode.COOLDOWN,
+                                ),
+                        )
+                    }
+                }
                 snapshot.awaitingFocusDecision -> {
                     Button(
                         onClick = onChooseRest,

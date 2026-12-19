@@ -25,22 +25,34 @@ data class PhaseTransition(
  * perpindahan fase otomatis berbunyi alarm + notifikasi ngambang;
  * FOCUS selesai memberi pilihan Oke (istirahat) vs Overtime.
  *
- * Keputusan overtime: saat FOCUS menyentuh 00:00 masuk jendela
- * keputusan [DECISION_WINDOW_SEC] detik. Selama menunggu, overtime
- * tetap terhitung (user kemungkinan masih di tengah kalimat), jadi
- * memilih Overtime tidak kehilangan detik apa pun dan cap +30 menit
- * BR-07 tetap dihitung dari 00:00. Bila jendela habis tanpa respons,
- * default-nya Oke: otomatis masuk OFFLINE_REST (detik menunggu yang
- * < 1 menit tidak menambah menit EXP). Alarm berbunyi maksimal
- * [ALARM_RING_MS] atau sampai user memilih/menekan Oke.
+ * Keputusan overtime: saat FOCUS menyentuh 00:00 user memilih Oke
+ * atau Overtime; tidak ada pindah otomatis. Selama menunggu overtime
+ * terhitung sampai cap +30 menit BR-07, lalu keadaan menunggu confirm
+ * istirahat. Transisi otomatis lain juga berhenti di keadaan menunggu
+ * confirm persisten; ringtone hanya berhenti setelah confirm/pilihan.
  */
 object PhaseAlarmPolicy {
 
-    /** Jendela memilih Oke vs Overtime setelah FOCUS selesai. */
-    const val DECISION_WINDOW_SEC = 60L
+    /** Routing murni aksi notifikasi agar dapat diuji tanpa Android. */
+    enum class NotificationAction { CONFIRM, REST, OVERTIME, OPEN_FOCUS, UNKNOWN }
 
-    /** Alarm transisi berhenti sendiri setelah sekian milidetik. */
-    const val ALARM_RING_MS = 30_000L
+    fun routeNotificationAction(action: String?): NotificationAction = when (action) {
+        "com.shuuchuu.app.action.ALARM_CONFIRM" -> NotificationAction.CONFIRM
+        "com.shuuchuu.app.action.ALARM_REST" -> NotificationAction.REST
+        "com.shuuchuu.app.action.ALARM_OVERTIME" -> NotificationAction.OVERTIME
+        "com.shuuchuu.app.action.ALARM_OPEN_FOCUS" -> NotificationAction.OPEN_FOCUS
+        else -> NotificationAction.UNKNOWN
+    }
+
+    /** Label tombol confirm untuk fase tujuan. */
+    fun confirmLabel(to: ShuuchuuMode): String = when (to) {
+        ShuuchuuMode.FOCUS -> "Oke, Lanjut Fokus"
+        ShuuchuuMode.OFFLINE_REST -> "Oke, Istirahat"
+        ShuuchuuMode.REWARD -> "Oke, Mulai Reward"
+        ShuuchuuMode.COOLDOWN -> "Oke, Masuk Transisi"
+        ShuuchuuMode.PREPARE_SLEEP -> "Oke, Mulai Prepare Sleep"
+        ShuuchuuMode.STANDBY -> "Oke, Selesai"
+    }
 
     /**
      * Alarm hanya untuk perpindahan otomatis. Aksi manual user
@@ -56,14 +68,6 @@ object PhaseAlarmPolicy {
         else -> false
     }
 
-    /** Jendela keputusan FOCUS habis tanpa pilihan -> otomatis istirahat. */
-    fun focusDecisionExpired(overtimeSec: Long, overtimeChosen: Boolean): Boolean =
-        !overtimeChosen && overtimeSec >= DECISION_WINDOW_SEC
-
-    /** Sisa detik jendela keputusan untuk ditampilkan ke user. */
-    fun focusDecisionRemainingSec(overtimeSec: Long): Long =
-        (DECISION_WINDOW_SEC - overtimeSec).coerceAtLeast(0L)
-
     fun titleFor(transition: PhaseTransition): String = when (transition.from) {
         ShuuchuuMode.FOCUS -> "Fokus selesai"
         ShuuchuuMode.OFFLINE_REST -> "Istirahat No HP selesai"
@@ -74,14 +78,14 @@ object PhaseAlarmPolicy {
     }
 
     fun bodyFor(transition: PhaseTransition): String = when (transition.to) {
-        ShuuchuuMode.FOCUS -> "Lanjut fokus siklus berikutnya."
-        ShuuchuuMode.OFFLINE_REST -> "Masuk Istirahat No HP. Letakkan HP-mu."
-        ShuuchuuMode.REWARD -> "Waktu Reward dimulai. Nikmati hadiahmu."
-        ShuuchuuMode.COOLDOWN -> "Masuk Transisi, turunkan ritme pelan-pelan."
+        ShuuchuuMode.FOCUS -> "Tekan Oke untuk lanjut fokus siklus berikutnya."
+        ShuuchuuMode.OFFLINE_REST -> "Tekan Oke untuk masuk Istirahat No HP."
+        ShuuchuuMode.REWARD -> "Tekan Oke untuk memulai Reward."
+        ShuuchuuMode.COOLDOWN -> "Tekan Oke untuk masuk Transisi dan turunkan ritme."
         ShuuchuuMode.PREPARE_SLEEP -> "Kunci Prepare Sleep dimulai."
         ShuuchuuMode.STANDBY -> when (transition.from) {
-            ShuuchuuMode.COOLDOWN -> "Blok tuntas. Kamu kembali siaga."
-            ShuuchuuMode.PREPARE_SLEEP -> "Selamat pagi. Kunci tidur dibuka."
+            ShuuchuuMode.COOLDOWN -> "Tekan Oke untuk menuntaskan blok dan kembali siaga."
+            ShuuchuuMode.PREPARE_SLEEP -> "Tekan Oke untuk membuka kunci tidur. Selamat pagi."
             else -> "Sesi berakhir. Kamu kembali siaga."
         }
     }

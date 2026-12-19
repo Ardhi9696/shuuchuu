@@ -123,6 +123,12 @@ class ShuuchuuMonitorService : Service() {
                     .onFailure { Log.e(TAG, "Emergency exit dari overlay gagal", it) }
             }
         }
+        overlayWindowManager.onConfirmTransition = {
+            scope.launch {
+                runCatching { handleOutcome(orchestrator.confirmTransition()) }
+                    .onFailure { Log.e(TAG, "Confirm dari overlay gagal", it) }
+            }
+        }
         flipPhoneMonitor.onFlipEvent = { event ->
             when (event) {
                 FlipEvent.WARN -> ShuuchuuHaptics(this).play(com.shuuchuu.app.core.designsystem.ShuuchuuHapticPattern.FLIP_REMINDER)
@@ -154,6 +160,7 @@ class ShuuchuuMonitorService : Service() {
         loopJob?.cancel()
         overlayWindowManager.hide()
         overlayWindowManager.onEmergencyExit = null
+        overlayWindowManager.onConfirmTransition = null
         flipPhoneMonitor.stop()
         flipPhoneMonitor.onFlipEvent = null
         runCatching { unregisterReceiver(screenReceiver) }
@@ -263,7 +270,9 @@ class ShuuchuuMonitorService : Service() {
 
     private fun updateNotification(snapshot: SessionSnapshot) {
         val second = snapshot.remainingMs / 1_000L
-        if (second == lastNotifiedSecond && !snapshot.awaitingFocusDecision) return
+        if (second == lastNotifiedSecond && !snapshot.awaitingFocusDecision &&
+            !snapshot.awaitingConfirm
+        ) return
         lastNotifiedSecond = second
         val manager = getSystemService(android.app.NotificationManager::class.java)
         runCatching {

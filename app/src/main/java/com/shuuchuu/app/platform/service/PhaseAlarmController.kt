@@ -24,11 +24,10 @@ import javax.inject.Singleton
  * sendiri tidak membisukannya), getar pola fase, dan notifikasi
  * heads-up kanal HIGH dengan aksi Oke / Overtime.
  *
- * Satu pintu untuk semua outcome orkestrator (tick UI, tick service,
- * alarm cadangan) dengan dedupe per transisi, supaya alarm tidak
- * berbunyi dua kali. Bunyi berhenti saat user memilih/menekan Oke
- * atau otomatis setelah [PhaseAlarmPolicy.ALARM_RING_MS]. Telepon
- * aktif menang: bunyi & getar dilewati, notifikasi tetap dipasang.
+ * Satu pintu untuk semua outcome orkestrator dengan dedupe per
+ * keadaan menunggu. Ringtone loop hanya berhenti setelah confirm/
+ * pilihan user (tanpa timeout); panggilan aktif membisukan sementara
+ * dan bunyi lanjut setelah panggilan selesai bila masih menunggu.
  */
 @Singleton
 class PhaseAlarmController @Inject constructor(
@@ -38,13 +37,22 @@ class PhaseAlarmController @Inject constructor(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ringtone: Ringtone? = null
     private var lastAlarmKey: String? = null
-    private val stopRunnable = Runnable { stopSound() }
+    private var ringingKey: String? = null
+    private val vibrateRunnable = object : Runnable {
+        override fun run() {
+            if (ringingKey == null) return
+            if (!callStateMonitor.isCallActive()) {
+                ShuuchuuHaptics(context).playForMode(ShuuchuuMode.REWARD)
+            }
+            mainHandler.postDelayed(this, VIBRATE_REPEAT_MS)
+        }
+    }
 
     /** Evaluasi outcome orkestrator; aman dipanggil tiap tick. */
     @Synchronized
     fun onOutcome(outcome: OrchestratorOutcome) {
         when (outcome) {
-            OrchestratorOutcome.Idle -> Unit
+            OrchestratorOutcome.Idle -> stopAlarm()
             is OrchestratorOutcome.Running -> {
                 val snapshot = outcome.snapshot
                 when {
@@ -56,16 +64,23 @@ class PhaseAlarmController @Inject constructor(
                         key = "${snapshot.state.blockId}:" +
                             "${snapshot.state.phaseStartEpochMs}:FOCUS_DECISION",
                     )
-                    outcome.transition != null -> ringTransition(outcome.transition)
-                    // Overtime dipilih / fase berjalan biasa: alarm
-                    // keputusan yang masih bunyi harus berhenti.
-                    snapshot.state.mode == ShuuchuuMode.FOCUS &&
-                        snapshot.state.isOvertime -> stopAlarm()
-                    else -> Unit
+                    snapshot.awaitingConfirm -> ringConfirm(snapshot)
+                    outcome.transition != null &&
+                        PhaseAlarmPolicy.shouldRing(outcome.transition) ->
+                        ringTransition(outcome.transition)
+                    else -> stopAlarm()
                 }
             }
-            is OrchestratorOutcome.Finished ->
-                outcome.transition?.let(::ringTransition)
+            is OrchestratorOutcome.Finished -> {
+                val transition = outcome.transition
+                if (transition != null &&
+                    PhaseAlarmPolicy.shouldRing(transition)
+                ) {
+                    ringTransition(transition)
+                } else {
+                    stopAlarm()
+                }
+            }
         }
     }
 
@@ -77,46 +92,85 @@ class PhaseAlarmController @Inject constructor(
     }
 
     private fun ringFocusDecision(key: String) {
-        if (key == lastAlarmKey) return
-        lastAlarmKey = key
+        if (!beginRing(key)) return
         ShuuchuuNotifications.notify(
             context,
             ShuuchuuNotifications.ID_PHASE_ALARM,
             ShuuchuuNotifications.phaseAlarmNotification(
                 context = context,
                 title = "Fokus selesai",
-                body = "Oke, masuk Istirahat No HP — atau lanjut Overtime? " +
-                    "Tanpa pilihan, otomatis istirahat dalam " +
-                    "${PhaseAlarmPolicy.DECISION_WINDOW_SEC} detik.",
+                body = "Oke, masuk Istirahat No HP — atau lanjut " +
+                    "Overtime? Ringtone berhenti setelah kamu memilih.",
                 focusDecision = true,
             ),
         )
-        playSoundAndHaptics(ShuuchuuMode.OFFLINE_REST)
+        playSoundAndHaptics()
     }
 
     private fun ringRewardGate(key: String) {
-        if (key == lastAlarmKey) return
-        lastAlarmKey = key
+        if (!beginRing(key)) return
         ShuuchuuNotifications.notify(
             context,
             ShuuchuuNotifications.ID_PHASE_ALARM,
             ShuuchuuNotifications.phaseAlarmNotification(
                 context = context,
                 title = "Istirahat selesai — matikan Focus Mode dulu",
-                body = "Reward belum mulai. Matikan Focus Mode OS supaya " +
-                    "aplikasi reward tidak tersuspend, lalu Reward " +
-                    "mulai otomatis.",
+                body = "Reward belum mulai. Matikan Focus Mode OS, " +
+                    "lalu tekan Oke, Mulai Reward.",
                 focusDecision = false,
                 rewardGate = true,
             ),
         )
-        playSoundAndHaptics(ShuuchuuMode.REWARD)
+        playSoundAndHaptics()
+    }
+
+    private fun ringConfirm(
+        snapshot: com.shuuchuu.app.domain.session.SessionSnapshot,
+    ) {
+        val to = snapshot.pendingTransitionTo ?: return
+        val key = "${snapshot.state.blockId}:" +
+            "${snapshot.state.phaseStartEpochMs}:CONFIRM:${to.name}"
+        if (!beginRing(key)) return
+        val transition = PhaseTransition(
+            from = snapshot.state.mode,
+            to = to,
+            trigger = com.shuuchuu.app.domain.engine.TransitionTrigger
+                .PHASE_TIMER_FINISHED,
+            blockId = snapshot.state.blockId,
+            phaseStartEpochMs = snapshot.state.phaseStartEpochMs,
+        )
+        ShuuchuuNotifications.notify(
+            context,
+            ShuuchuuNotifications.ID_PHASE_ALARM,
+            ShuuchuuNotifications.phaseAlarmNotification(
+                context = context,
+                title = PhaseAlarmPolicy.titleFor(transition),
+                body = PhaseAlarmPolicy.bodyFor(transition) +
+                    " Sudah menunggu ${snapshot.confirmWaitSec} detik.",
+                focusDecision = false,
+                confirmTo = to,
+            ),
+        )
+        playSoundAndHaptics()
+    }
+
+    /** true bila keadaan menunggu baru; restart bunyi pasca-panggilan. */
+    private fun beginRing(key: String): Boolean {
+        if (key == lastAlarmKey) {
+            if (ringtone == null && !callStateMonitor.isCallActive()) {
+                ringingKey = key
+                playSoundAndHaptics()
+            }
+            return false
+        }
+        lastAlarmKey = key
+        ringingKey = key
+        return true
     }
 
     private fun ringTransition(transition: PhaseTransition) {
         if (!PhaseAlarmPolicy.shouldRing(transition)) return
-        if (transition.dedupeKey == lastAlarmKey) return
-        lastAlarmKey = transition.dedupeKey
+        if (!beginRing(transition.dedupeKey)) return
         ShuuchuuNotifications.notify(
             context,
             ShuuchuuNotifications.ID_PHASE_ALARM,
@@ -125,22 +179,24 @@ class PhaseAlarmController @Inject constructor(
                 title = PhaseAlarmPolicy.titleFor(transition),
                 body = PhaseAlarmPolicy.bodyFor(transition),
                 focusDecision = false,
+                confirmTo = transition.to,
             ),
         )
-        playSoundAndHaptics(transition.to)
+        playSoundAndHaptics()
     }
 
-    private fun playSoundAndHaptics(nextMode: ShuuchuuMode) {
+    private fun playSoundAndHaptics() {
         if (callStateMonitor.isCallActive()) {
             Log.i(TAG, "Panggilan aktif; alarm transisi tanpa bunyi/getar")
             return
         }
-        ShuuchuuHaptics(context).playForMode(
-            if (nextMode == ShuuchuuMode.STANDBY) ShuuchuuMode.REWARD else nextMode,
-        )
-        stopSound()
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        ShuuchuuHaptics(context).playForMode(ShuuchuuMode.REWARD)
+        mainHandler.removeCallbacks(vibrateRunnable)
+        mainHandler.postDelayed(vibrateRunnable, VIBRATE_REPEAT_MS)
+        stopSoundOnly()
+        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         if (uri == null) {
             Log.w(TAG, "Tidak ada nada alarm/notifikasi default di perangkat")
             return
@@ -157,7 +213,6 @@ class PhaseAlarmController @Inject constructor(
             }
             ringtone = tone
             tone.play()
-            mainHandler.postDelayed(stopRunnable, PhaseAlarmPolicy.ALARM_RING_MS)
         }.onFailure { error ->
             Log.e(TAG, "Memutar alarm transisi gagal", error)
             ringtone = null
@@ -165,13 +220,20 @@ class PhaseAlarmController @Inject constructor(
     }
 
     private fun stopSound() {
-        mainHandler.removeCallbacks(stopRunnable)
+        ringingKey = null
+        lastAlarmKey = null
+        mainHandler.removeCallbacks(vibrateRunnable)
+        stopSoundOnly()
+    }
+
+    private fun stopSoundOnly() {
         runCatching { ringtone?.stop() }
-            .onFailure { Log.w(TAG, "Menghentikan alarm gagal", it) }
+            .onFailure { Log.w(TAG, "Menghentikan ringtone gagal", it) }
         ringtone = null
     }
 
     private companion object {
         const val TAG = "PhaseAlarmController"
+        const val VIBRATE_REPEAT_MS = 5_000L
     }
 }

@@ -96,11 +96,15 @@ class SessionOrchestratorTest {
                     if (visited.lastOrNull() != snapshot.state.mode) {
                         visited += snapshot.state.mode
                     }
-                    outcome = if (snapshot.awaitingFocusDecision) {
-                        orchestrator.finishEarly()
-                    } else {
-                        clock.advanceBy(snapshot.remainingMs)
-                        orchestrator.tick()
+                    outcome = when {
+                        snapshot.awaitingFocusDecision ->
+                            orchestrator.finishEarly()
+                        snapshot.awaitingConfirm ->
+                            orchestrator.confirmTransition()
+                        else -> {
+                            clock.advanceBy(snapshot.remainingMs)
+                            orchestrator.tick()
+                        }
                     }
                 }
                 OrchestratorOutcome.Idle ->
@@ -183,7 +187,9 @@ class SessionOrchestratorTest {
         clock.advanceBy(5 * 60_000L)
         outcome = orchestrator.tick()
         clock.advanceBy(10 * 60_000L)
-        outcome = orchestrator.tick()
+        val waitingCooldown = orchestrator.tick() as OrchestratorOutcome.Running
+        assertTrue(waitingCooldown.snapshot.awaitingConfirm)
+        outcome = orchestrator.confirmTransition()
         val running = outcome as OrchestratorOutcome.Running
         assertEquals(ShuuchuuMode.COOLDOWN, running.snapshot.state.mode)
         clock.advanceBy(60_000L)
@@ -216,7 +222,10 @@ class SessionOrchestratorTest {
         assertTrue(awaiting.snapshot.awaitingFocusDecision)
         orchestrator.chooseOvertime()
         clock.advanceBy(31 * 60_000L)
-        val after = orchestrator.tick() as OrchestratorOutcome.Running
+        val waiting = orchestrator.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.FOCUS, waiting.snapshot.state.mode)
+        assertTrue(waiting.snapshot.awaitingConfirm)
+        val after = orchestrator.confirmTransition() as OrchestratorOutcome.Running
         assertEquals(ShuuchuuMode.OFFLINE_REST, after.snapshot.state.mode)
         val focusLog = queries.getSessionLogsByDate("2026-12-18")
             .executeAsList().first { it.mode == "FOCUS" }
@@ -227,28 +236,46 @@ class SessionOrchestratorTest {
     }
 
     @Test
-    fun jendelaKeputusanFokusHabisOtomatisIstirahat() = runBlocking {
+    fun keputusanFokusTidakPindahOtomatis() = runBlocking {
         orchestrator.startBlock(preset("Anti-Mager"))
         clock.advanceBy(10 * 60_000L)
         val awaiting = orchestrator.tick() as OrchestratorOutcome.Running
         assertTrue(awaiting.snapshot.awaitingFocusDecision)
-        assertEquals(60L, awaiting.snapshot.focusDecisionRemainingSec)
-        // 59 detik tanpa respons: masih menunggu keputusan.
-        clock.advanceBy(59_000L)
+        clock.advanceBy(5 * 60_000L)
         val still = orchestrator.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.FOCUS, still.snapshot.state.mode)
         assertTrue(still.snapshot.awaitingFocusDecision)
-        assertEquals(1L, still.snapshot.focusDecisionRemainingSec)
-        // Detik ke-60: default Oke, otomatis OFFLINE_REST + transisi
-        // alarm terbawa outcome.
-        clock.advanceBy(1_000L)
-        val after = orchestrator.tick() as OrchestratorOutcome.Running
+        val after = orchestrator.chooseRest() as OrchestratorOutcome.Running
         assertEquals(ShuuchuuMode.OFFLINE_REST, after.snapshot.state.mode)
-        assertEquals(ShuuchuuMode.FOCUS, after.transition?.from)
-        assertEquals(ShuuchuuMode.OFFLINE_REST, after.transition?.to)
-        // Menit menunggu terhitung overtime: 11 menit fokus = 110 EXP.
         val focusLog = queries.getSessionLogsByDate("2026-12-18")
             .executeAsList().first { it.mode == "FOCUS" }
-        assertEquals(110L, focusLog.earned_exp)
+        assertEquals(150L, focusLog.earned_exp)
+    }
+
+    @Test
+    fun rewardMenungguConfirmDanPulihSetelahProcessDeath() = runBlocking {
+        orchestrator.startBlock(preset("Anti-Mager"))
+        clock.advanceBy(10 * 60_000L); orchestrator.tick(); orchestrator.chooseRest()
+        clock.advanceBy(3 * 60_000L)
+        val waitingReward = orchestrator.tick() as OrchestratorOutcome.Running
+        assertTrue(waitingReward.snapshot.awaitingConfirm)
+        assertEquals(ShuuchuuMode.REWARD, waitingReward.snapshot.pendingTransitionTo)
+        orchestrator.confirmTransition()
+        clock.advanceBy(5 * 60_000L)
+        val waiting = orchestrator.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.REWARD, waiting.snapshot.state.mode)
+        assertTrue(waiting.snapshot.awaitingConfirm)
+        assertEquals(ShuuchuuMode.COOLDOWN, waiting.snapshot.pendingTransitionTo)
+        clock.advanceBy(10 * 60_000L)
+        val revived = SessionOrchestrator(
+            database, preferencesStore, clock, ZoneId.of("UTC"),
+        )
+        val recovered = revived.recover() as OrchestratorOutcome.Running
+        assertTrue(recovered.snapshot.awaitingConfirm)
+        assertEquals(600L, recovered.snapshot.confirmWaitSec)
+        val cooldown = revived.confirmTransition() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.COOLDOWN, cooldown.snapshot.state.mode)
+        assertEquals(2L * 60_000L, cooldown.snapshot.remainingMs)
     }
 
     @Test
@@ -295,18 +322,24 @@ class SessionOrchestratorTest {
         val still = gated.tick() as OrchestratorOutcome.Running
         assertTrue(still.snapshot.awaitingRewardGate)
         assertEquals(45L, still.snapshot.rewardGateWaitSec)
-        // Focus dimatikan: tick berikutnya REWARD mulai + transisi alarm.
+        // Confirm saat Focus masih ON tidak memulai Reward.
+        val blocked = gated.confirmTransition() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.OFFLINE_REST, blocked.snapshot.state.mode)
+        assertTrue(blocked.snapshot.awaitingRewardGate)
+        // Focus dimatikan: tetap perlu confirm, baru REWARD mulai.
         focusActive = false
-        val reward = gated.tick() as OrchestratorOutcome.Running
+        val ready = gated.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.OFFLINE_REST, ready.snapshot.state.mode)
+        assertFalse(ready.snapshot.awaitingRewardGate)
+        val reward = gated.confirmTransition() as OrchestratorOutcome.Running
         assertEquals(ShuuchuuMode.REWARD, reward.snapshot.state.mode)
-        assertFalse(reward.snapshot.awaitingRewardGate)
-        assertEquals(ShuuchuuMode.OFFLINE_REST, reward.transition?.from)
-        assertEquals(ShuuchuuMode.REWARD, reward.transition?.to)
-        // REWARD selesai: alarm transisi ke COOLDOWN terbawa outcome.
+        // REWARD selesai: menunggu confirm, COOLDOWN belum jalan.
         clock.advanceBy(5 * 60_000L)
-        val cooldown = gated.tick() as OrchestratorOutcome.Running
+        val waiting = gated.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.REWARD, waiting.snapshot.state.mode)
+        assertTrue(waiting.snapshot.awaitingConfirm)
+        val cooldown = gated.confirmTransition() as OrchestratorOutcome.Running
         assertEquals(ShuuchuuMode.COOLDOWN, cooldown.snapshot.state.mode)
-        assertEquals(ShuuchuuMode.REWARD, cooldown.transition?.from)
     }
 
     @Test
@@ -376,7 +409,8 @@ class SessionOrchestratorTest {
         var outcome = orchestrator.startPrepareSleep(60)
         clock.advanceBy(60 * 60_000L)
         outcome = orchestrator.tick()
-        val first = (outcome as OrchestratorOutcome.Finished).result
+        assertTrue((outcome as OrchestratorOutcome.Running).snapshot.awaitingConfirm)
+        val first = (orchestrator.confirmTransition() as OrchestratorOutcome.Finished).result
         assertEquals(200, first.expEarned)
         assertTrue(first.prepareSleep)
         assertEquals(
@@ -387,7 +421,8 @@ class SessionOrchestratorTest {
         // Malam yang sama, sesi kedua tidak memberi bonus lagi.
         orchestrator.startPrepareSleep(60)
         clock.advanceBy(60 * 60_000L)
-        val second = (orchestrator.tick() as OrchestratorOutcome.Finished).result
+        orchestrator.tick()
+        val second = (orchestrator.confirmTransition() as OrchestratorOutcome.Finished).result
         assertEquals(0, second.expEarned)
         assertEquals(200L, orchestrator.currentPreferences().allTimeExp)
     }
@@ -438,7 +473,8 @@ class SessionOrchestratorTest {
         assertEquals(ShuuchuuMode.PREPARE_SLEEP, snapshot.state.mode)
         assertEquals(8L * 3600_000L, snapshot.plannedPhaseMs)
         clock.advanceBy(8L * 3600_000L)
-        val result = (orchestrator.tick() as OrchestratorOutcome.Finished).result
+        orchestrator.tick()
+        val result = (orchestrator.confirmTransition() as OrchestratorOutcome.Finished).result
         assertEquals(200, result.expEarned)
         assertTrue(result.completed)
     }
@@ -468,7 +504,8 @@ class SessionOrchestratorTest {
         clock.advanceBy(10 * 60_000L)
         orchestrator.finishEarly()
         clock.advanceBy(3 * 60_000L)
-        val reward = orchestrator.tick() as OrchestratorOutcome.Running
+        orchestrator.tick()
+        val reward = orchestrator.confirmTransition() as OrchestratorOutcome.Running
         assertEquals(ShuuchuuMode.REWARD, reward.snapshot.state.mode)
         clock.advanceBy(2 * 60_000L)
         val outcome = orchestrator.enterPrepareSleep(
@@ -528,7 +565,8 @@ class SessionOrchestratorTest {
         )
         clock.advanceBy(8L * 3600_000L) // bangun 06:00 keesokan hari
         val outcome = orchestrator.tick()
-        val result = (outcome as OrchestratorOutcome.Finished).result
+        assertTrue((outcome as OrchestratorOutcome.Running).snapshot.awaitingConfirm)
+        val result = (orchestrator.confirmTransition() as OrchestratorOutcome.Finished).result
         assertEquals(200, result.expEarned)
         val logs = orchestrator.sessionLogsByDate("2026-12-18")
         assertEquals(1, logs.size)

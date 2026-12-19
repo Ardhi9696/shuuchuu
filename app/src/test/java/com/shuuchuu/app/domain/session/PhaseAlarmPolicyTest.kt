@@ -69,16 +69,33 @@ class PhaseAlarmPolicyTest {
     }
 
     @Test
-    fun jendelaKeputusanEnamPuluhDetikLaluOtomatisIstirahat() {
-        assertFalse(PhaseAlarmPolicy.focusDecisionExpired(0L, overtimeChosen = false))
-        assertFalse(PhaseAlarmPolicy.focusDecisionExpired(59L, overtimeChosen = false))
-        assertTrue(PhaseAlarmPolicy.focusDecisionExpired(60L, overtimeChosen = false))
-        // Sudah memilih overtime: tidak pernah dipaksa istirahat oleh
-        // jendela keputusan (cap +30 BR-07 yang berlaku).
-        assertFalse(PhaseAlarmPolicy.focusDecisionExpired(600L, overtimeChosen = true))
-        assertEquals(60L, PhaseAlarmPolicy.focusDecisionRemainingSec(0L))
-        assertEquals(1L, PhaseAlarmPolicy.focusDecisionRemainingSec(59L))
-        assertEquals(0L, PhaseAlarmPolicy.focusDecisionRemainingSec(90L))
+    fun routingAksiNotifikasiEksplisit() {
+        assertEquals(
+            PhaseAlarmPolicy.NotificationAction.CONFIRM,
+            PhaseAlarmPolicy.routeNotificationAction(
+                "com.shuuchuu.app.action.ALARM_CONFIRM",
+            ),
+        )
+        assertEquals(
+            PhaseAlarmPolicy.NotificationAction.REST,
+            PhaseAlarmPolicy.routeNotificationAction(
+                "com.shuuchuu.app.action.ALARM_REST",
+            ),
+        )
+        assertEquals(
+            PhaseAlarmPolicy.NotificationAction.OVERTIME,
+            PhaseAlarmPolicy.routeNotificationAction(
+                "com.shuuchuu.app.action.ALARM_OVERTIME",
+            ),
+        )
+        assertEquals(
+            PhaseAlarmPolicy.NotificationAction.UNKNOWN,
+            PhaseAlarmPolicy.routeNotificationAction(null),
+        )
+        assertEquals(
+            "Oke, Masuk Transisi",
+            PhaseAlarmPolicy.confirmLabel(ShuuchuuMode.COOLDOWN),
+        )
     }
 
     @Test

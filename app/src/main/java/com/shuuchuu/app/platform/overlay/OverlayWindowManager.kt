@@ -107,6 +107,9 @@ class OverlayWindowManager @Inject constructor(
     @Volatile
     var onEmergencyExit: (() -> Unit)? = null
 
+    @Volatile
+    var onConfirmTransition: (() -> Unit)? = null
+
     private var composeView: ComposeView? = null
     private var owners: OverlayOwners? = null
     private var currentDecision: OverlayDecision = OverlayDecision.HIDE
@@ -163,6 +166,9 @@ class OverlayWindowManager @Inject constructor(
                                 wakeHour = wakeHour,
                                 wakeMinute = wakeMinute,
                                 onEmergencyExit = { onEmergencyExit?.invoke() },
+                                onConfirmTransition = {
+                                    onConfirmTransition?.invoke()
+                                },
                             )
                         } ?: LockPlaceholder()
                         OverlayDecision.SHOW_FOCUS_INTERCEPT ->
