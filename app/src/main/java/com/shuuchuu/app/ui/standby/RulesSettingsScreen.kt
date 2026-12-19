@@ -1052,6 +1052,21 @@ private fun PermissionSection(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text(
+            text = com.shuuchuu.app.platform.service
+                .SessionDiagnostics.summary() +
+                " Kanal sesi: " +
+                com.shuuchuu.app.platform.service.ShuuchuuNotifications
+                    .importanceLabel(
+                        com.shuuchuu.app.platform.service
+                            .ShuuchuuNotifications
+                            .sessionChannelImportance(context),
+                    ) +
+                ". Bila island/notifikasi timer tidak muncul saat " +
+                "sesi diminimize, screenshot baris diagnostik ini.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (com.shuuchuu.app.platform.service.ShuuchuuNotifications
                 .liveUpdatesSupported()
         ) {

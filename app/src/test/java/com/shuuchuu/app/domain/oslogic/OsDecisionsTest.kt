@@ -33,6 +33,7 @@ class OsDecisionsTest {
         awaitingDecision: Boolean = false,
         dynamicIslandEnabled: Boolean = true,
         rewardGateWaiting: Boolean = false,
+        ownActivityForeground: Boolean = pkg == own,
     ) = OverlayPolicy.decide(
         mode = mode,
         foregroundPackage = pkg,
@@ -44,6 +45,7 @@ class OsDecisionsTest {
         rewardGateWaiting = rewardGateWaiting,
         awaitingDecision = awaitingDecision,
         dynamicIslandEnabled = dynamicIslandEnabled,
+        ownActivityForeground = ownActivityForeground,
     )
 
     @Test
@@ -94,7 +96,42 @@ class OsDecisionsTest {
     @Test
     fun `degradasi tanpa usage access - kunci tetap tampil focus tidak`() {
         assertEquals(OverlayDecision.SHOW_LOCK, overlay(ShuuchuuMode.OFFLINE_REST, null))
-        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, null))
+        assertEquals(OverlayDecision.SHOW_ISLAND_PILL, overlay(ShuuchuuMode.FOCUS, null))
+    }
+
+    @Test
+    fun `island tampil saat minimize walau detektor stale atau null`() {
+        // Bug POCO 1.0.4: usage detector bisa stale menunjuk Shuuchuu
+        // atau null setelah minimize; activity sendiri yang menentukan.
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_PILL,
+            overlay(
+                ShuuchuuMode.FOCUS, own,
+                ownActivityForeground = false,
+            ),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_PILL,
+            overlay(
+                ShuuchuuMode.FOCUS, null,
+                ownActivityForeground = false,
+            ),
+        )
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(
+                ShuuchuuMode.FOCUS, "com.chat.app",
+                ownActivityForeground = true,
+            ),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_EXPANDED,
+            overlay(
+                ShuuchuuMode.REWARD, own,
+                awaitingDecision = true,
+                ownActivityForeground = false,
+            ),
+        )
     }
 
     @Test

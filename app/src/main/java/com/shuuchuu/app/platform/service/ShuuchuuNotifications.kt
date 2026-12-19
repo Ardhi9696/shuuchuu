@@ -21,7 +21,7 @@ import com.shuuchuu.app.platform.receiver.PhaseTransitionReceiver
 
 /** Kanal & pembangun notifikasi Shuuchuu (service, tidur, ringkasan). */
 object ShuuchuuNotifications {
-    const val CHANNEL_SESSION = "shuuchuu_session"
+    const val CHANNEL_SESSION = "shuuchuu_session_v2"
     const val CHANNEL_SLEEP = "shuuchuu_sleep"
     const val CHANNEL_SUMMARY = "shuuchuu_summary"
     const val CHANNEL_ALARM = "shuuchuu_phase_alarm_v3"
@@ -42,14 +42,31 @@ object ShuuchuuNotifications {
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
             ?: return
+        // Bersihkan kanal lama agar pengaturan hanya menyisakan satu
+        // "Alarm transisi fase" dan satu kanal sesi yang benar.
+        listOf(
+            "shuuchuu_phase_alarm",
+            "shuuchuu_phase_alarm_v2",
+            "shuuchuu_session",
+        ).forEach { manager.deleteNotificationChannel(it) }
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_SESSION,
                 "Sesi fokus berjalan",
-                NotificationManager.IMPORTANCE_LOW,
+                // DEFAULT + bypass DND: kanal lama LOW/senyap tanpa
+                // bypass disembunyikan DND alarm-saja yang dipasang
+                // Shuuchuu sendiri selama FOCUS (bug POCO 1.0.4:
+                // notifikasi timer tidak ada saat minimize). Kanal
+                // baru wajib karena importance/bypass kanal lama tidak
+                // bisa diubah dari kode.
+                NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = "Status fase dan sisa waktu sesi Shuuchuu"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                setBypassDnd(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
         )
         manager.createNotificationChannel(
@@ -171,9 +188,9 @@ object ShuuchuuNotifications {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(mainActivityIntent(context))
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         if (snapshot != null && !pausedForFlip &&
             !snapshot.awaitingConfirm && !snapshot.awaitingFocusDecision &&
@@ -353,6 +370,12 @@ object ShuuchuuNotifications {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    fun sessionChannelImportance(context: Context): Int? {
+        ensureChannels(context)
+        return context.getSystemService(NotificationManager::class.java)
+            ?.getNotificationChannel(CHANNEL_SESSION)?.importance
     }
 
     /** Importance kanal alarm saat ini untuk diagnostik Status Izin. */

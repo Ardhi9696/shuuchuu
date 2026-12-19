@@ -58,6 +58,7 @@ object OverlayPolicy {
         rewardGateWaiting: Boolean = false,
         awaitingDecision: Boolean = false,
         dynamicIslandEnabled: Boolean = true,
+        ownActivityForeground: Boolean = false,
     ): OverlayDecision {
         if (callActive) return OverlayDecision.HIDE
         // Gerbang Reward: user wajib bisa membuka Focus Mode OS /
@@ -72,9 +73,12 @@ object OverlayPolicy {
             // melayang hanya untuk fase non-kunci (FOCUS selesai,
             // REWARD selesai) di atas aplikasi lain. Aplikasi sendiri
             // sudah punya UI confirm, panggilan/alarm tidak ditutupi.
-            if (pkg == ownPackage || pkg in absoluteWhitelist) {
+            if (ownActivityForeground || pkg in absoluteWhitelist) {
                 return OverlayDecision.HIDE
             }
+            // Paket depan tidak diketahui/stale menunjuk Shuuchuu,
+            // tetapi activity sendiri sudah tidak di depan (minimize):
+            // island confirm tetap wajib tampil.
             return if (mode.isLockMode) {
                 OverlayDecision.SHOW_LOCK
             } else {
@@ -82,8 +86,8 @@ object OverlayPolicy {
             }
         }
         if (dynamicIslandEnabled && !mode.isLockMode &&
-            mode != ShuuchuuMode.STANDBY && pkg != null &&
-            pkg != ownPackage && pkg !in absoluteWhitelist &&
+            mode != ShuuchuuMode.STANDBY && !ownActivityForeground &&
+            pkg !in absoluteWhitelist &&
             rules[pkg]?.alwaysAllowed != true &&
             !(mode == ShuuchuuMode.FOCUS && rules[pkg]?.blockedInFocus == true)
         ) {
@@ -99,7 +103,9 @@ object OverlayPolicy {
                 OverlayDecision.HIDE
             }
         }
-        if (pkg == ownPackage || pkg in absoluteWhitelist) {
+        if ((pkg == ownPackage && ownActivityForeground) ||
+            pkg in absoluteWhitelist
+        ) {
             return OverlayDecision.HIDE
         }
         val rule = rules[pkg]

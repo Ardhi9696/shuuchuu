@@ -123,6 +123,8 @@ class ShuuchuuMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        SessionDiagnostics.serviceAlive = true
+        SessionDiagnostics.touch()
         ShuuchuuNotifications.ensureChannels(this)
         screenOn = getSystemService(PowerManager::class.java)?.isInteractive != false
         registerReceiver(
@@ -185,6 +187,8 @@ class ShuuchuuMonitorService : Service() {
     }
 
     override fun onDestroy() {
+        SessionDiagnostics.serviceAlive = false
+        SessionDiagnostics.touch()
         loopJob?.cancel()
         overlayWindowManager.hide()
         overlayWindowManager.onEmergencyExit = null
@@ -213,7 +217,15 @@ class ShuuchuuMonitorService : Service() {
             } else {
                 startForeground(ShuuchuuNotifications.ID_FOREGROUND, notification)
             }
+        }.onSuccess {
+            SessionDiagnostics.foregroundResult = "berhasil"
+            SessionDiagnostics.notificationResult =
+                "terposting via startForeground"
+            SessionDiagnostics.touch()
         }.onFailure { error ->
+            SessionDiagnostics.foregroundResult =
+                "gagal: ${error.javaClass.simpleName}"
+            SessionDiagnostics.touch()
             Log.e(TAG, "startForeground gagal", error)
         }
     }
@@ -357,7 +369,15 @@ class ShuuchuuMonitorService : Service() {
                     pausedForFlip = flipPausedForNotification,
                 ),
             )
-        }.onFailure { Log.w(TAG, "Update notifikasi service gagal", it) }
+        }.onSuccess {
+            SessionDiagnostics.notificationResult = "terposting"
+            SessionDiagnostics.touch()
+        }.onFailure {
+            SessionDiagnostics.notificationResult =
+                "gagal: ${it.javaClass.simpleName}"
+            SessionDiagnostics.touch()
+            Log.w(TAG, "Update notifikasi service gagal", it)
+        }
     }
 
     /** Overlay, flip, DND — dievaluasi tiap tick, semua degradasi aman. */
@@ -392,7 +412,13 @@ class ShuuchuuMonitorService : Service() {
                     it.awaitingRewardGate
             } == true,
             dynamicIslandEnabled = prefs.dynamicIslandEnabled,
+            ownActivityForeground =
+                SessionDiagnostics.activityForeground,
         )
+        SessionDiagnostics.lastDecision = decision.name
+        SessionDiagnostics.lastForegroundPackage =
+            foregroundPackage ?: "tidak diketahui"
+        SessionDiagnostics.touch()
         if (decision != OverlayDecision.HIDE &&
             !permissionChecker.canDrawOverlays()
         ) {
@@ -562,7 +588,24 @@ class ShuuchuuMonitorService : Service() {
 /** Helper memulai/menghentikan monitor service dari UI & receiver. */
 object SessionServiceController {
 
+    @Volatile
+    private var lastStartRequestMs: Long = 0L
+
     fun start(context: Context) {
+        // UI men-tick 250 ms dan memanggil start tiap outcome;
+        // startForegroundService berulang tidak perlu dan bisa
+        // memicu pembatasan OEM. Service yang hidup cukup di-tick
+        // loop-nya sendiri.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (SessionDiagnostics.serviceAlive &&
+            now - lastStartRequestMs < 10_000L
+        ) {
+            return
+        }
+        lastStartRequestMs = now
+        // Notifikasi timer diposting langsung juga dari UI, tidak
+        // menunggu service tick pertama di latar.
+        ShuuchuuNotifications.ensureChannels(context)
         runCatching {
             val intent = Intent(context, ShuuchuuMonitorService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -570,7 +613,13 @@ object SessionServiceController {
             } else {
                 context.startService(intent)
             }
+        }.onSuccess {
+            SessionDiagnostics.serviceStartResult = "diminta"
+            SessionDiagnostics.touch()
         }.onFailure { error ->
+            SessionDiagnostics.serviceStartResult =
+                "gagal: ${error.javaClass.simpleName}"
+            SessionDiagnostics.touch()
             // Mis. ForegroundServiceStartNotAllowedException dari
             // konteks latar belakang: timer in-app tetap berjalan,
             // alarm cadangan fase tetap dipasang pemanggil.

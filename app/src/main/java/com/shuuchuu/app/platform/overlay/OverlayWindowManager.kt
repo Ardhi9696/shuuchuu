@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +63,7 @@ import com.shuuchuu.app.domain.oslogic.OverlayDecision
 import com.shuuchuu.app.domain.session.PhaseAlarmPolicy
 import com.shuuchuu.app.domain.session.SessionSnapshot
 import com.shuuchuu.app.domain.session.TimerFormat
+import com.shuuchuu.app.platform.service.SessionDiagnostics
 import com.shuuchuu.app.ui.lock.LockOverlayScreen
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -164,7 +166,16 @@ class OverlayWindowManager @Inject constructor(
             hide()
             return
         }
-        if (composeView != null && currentDecision == decision) return
+        if (composeView != null && currentDecision == decision &&
+            composeView?.isAttachedToWindow == true
+        ) {
+            return
+        }
+        if (composeView != null && currentDecision == decision) {
+            // Window dilepas sistem/OEM diam-diam: pasang ulang.
+            Log.w(TAG, "Overlay terlepas dari window; memasang ulang")
+            hide()
+        }
         val islandToIsland = composeView != null &&
             currentDecision.isIsland && decision.isIsland
         if (islandToIsland) {
@@ -198,6 +209,8 @@ class OverlayWindowManager @Inject constructor(
 
     private fun show(decision: OverlayDecision) {
         val manager = windowManager ?: run {
+            SessionDiagnostics.islandResult = "gagal: WindowManager null"
+            SessionDiagnostics.touch()
             Log.w(TAG, "WindowManager tidak tersedia; overlay tidak tampil")
             return
         }
@@ -299,12 +312,18 @@ class OverlayWindowManager @Inject constructor(
                 "Overlay tampil decision=$decision y=${params.y} " +
                     "w=${params.width} h=${params.height}",
             )
+            SessionDiagnostics.islandResult =
+                "terpasang decision=$decision y=${params.y}"
+            SessionDiagnostics.touch()
             overlayOwners.resume()
             composeView = view
             owners = overlayOwners
             currentDecision = decision
             decisionFlow.value = decision
         }.onFailure { error ->
+            SessionDiagnostics.islandResult =
+                "gagal: ${error.javaClass.simpleName}: ${error.message}"
+            SessionDiagnostics.touch()
             Log.w(TAG, "Menampilkan overlay gagal (izin dicabut?)", error)
             overlayOwners.destroy()
             composeView = null
@@ -351,14 +370,11 @@ class OverlayWindowManager @Inject constructor(
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = if (expanded) {
-                statusBarPx + (8 * density).toInt()
-            } else {
-                // Pill ±30dp: tengahkan di status bar/cutout, jangan
-                // turun 40dp seperti banner biasa.
-                ((statusBarPx - 30 * density) / 2).toInt()
-                    .coerceAtLeast(0)
-            }
+            // Pill tepat di bawah status bar: geometri cutout POCO
+            // tidak terbukti dan pill di dalam status bar terbukti
+            // tidak terlihat user (1.0.4). Di bawah status bar pill
+            // pasti terlihat di semua OEM.
+            y = statusBarPx + (8 * density).toInt()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams
@@ -477,6 +493,7 @@ private fun DynamicIslandContent(
                 ),
             shape = RoundedCornerShape(if (expanded) 28.dp else 999.dp),
             color = ShuuchuuPalette.SumiBg,
+            border = BorderStroke(1.5.dp, dot),
             contentColor = ShuuchuuPalette.WashiText,
             shadowElevation = 10.dp,
         ) {
@@ -496,11 +513,11 @@ private fun DynamicIslandContent(
                     )
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        text = timeText,
+                        text = "$phaseLabel $timeText",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontFeatureSettings = "tnum",
                         ),
-                        color = ShuuchuuPalette.SumiOnSurfaceVariant,
+                        color = ShuuchuuPalette.WashiText,
                     )
                 }
             } else {

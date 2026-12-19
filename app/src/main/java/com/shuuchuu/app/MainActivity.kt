@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import com.shuuchuu.app.core.designsystem.ShuuchuuTheme
 import com.shuuchuu.app.domain.model.ThemeSelectionPolicy
 import com.shuuchuu.app.ui.ShuuchuuApp
+import com.shuuchuu.app.platform.service.SessionDiagnostics
 import com.shuuchuu.app.ui.ShuuchuuViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -44,8 +45,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        SessionDiagnostics.activityForeground = true
+        SessionDiagnostics.touch()
+    }
+
+    override fun onStop() {
+        SessionDiagnostics.activityForeground = false
+        SessionDiagnostics.touch()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        SessionDiagnostics.activityForeground = true
         // Status izin bisa berubah di Settings OS; sesi bisa berpindah
         // fase di latar belakang oleh monitor service.
         viewModel.onResume()
