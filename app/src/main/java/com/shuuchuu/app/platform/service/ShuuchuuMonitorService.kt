@@ -22,6 +22,7 @@ import com.shuuchuu.app.domain.oslogic.OverlayPolicy
 import com.shuuchuu.app.domain.oslogic.OverlayStabilizer
 import com.shuuchuu.app.domain.oslogic.RequiredFlipDecision
 import com.shuuchuu.app.domain.oslogic.RequiredFlipPolicy
+import com.shuuchuu.app.domain.session.NotificationTimerPolicy
 import com.shuuchuu.app.domain.session.OrchestratorOutcome
 import com.shuuchuu.app.domain.session.SessionOrchestrator
 import com.shuuchuu.app.domain.session.SessionSnapshot
@@ -117,7 +118,13 @@ class ShuuchuuMonitorService : Service() {
                     overlayStabilizer.reset()
                     overlayWindowManager.hide("layar mati")
                 }
-                Intent.ACTION_SCREEN_ON -> screenOn = true
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOn = true
+                    // Bangun layar: capsule langsung sinkron detik ini,
+                    // tidak menunggu bucket menit berikutnya.
+                    lastNotificationStateKey = null
+                    lastSnapshot?.let { updateNotification(it) }
+                }
                 Intent.ACTION_USER_PRESENT -> {
                     // Unlock di mode kunci: re-cek overlay+sensor tick berikut.
                     screenOn = true
@@ -385,16 +392,23 @@ class ShuuchuuMonitorService : Service() {
     }
 
     private fun updateNotification(snapshot: SessionSnapshot) {
-        // Chronometer sistem menghitung detiknya sendiri; notify()
-        // tiap detik membuat chip/ikon status bar HyperOS berkedip
-        // (bug 1.0.5). Posting ulang hanya saat menit tampil atau
-        // keadaan berubah.
-        val minuteBucket = (snapshot.remainingMs + 59_999L) / 60_000L
-        val overtimeMinute = snapshot.overtimeSec / 60L
-        val stateKey = "${snapshot.state.mode}:${snapshot.awaitingConfirm}:" +
-            "${snapshot.awaitingFocusDecision}:${snapshot.awaitingRewardGate}:" +
-            "$flipPausedForNotification:$minuteBucket:$overtimeMinute:" +
-            "${snapshot.state.phaseEndEpochMs}"
+        // Capsule HyperIsland hanya membaca short critical text
+        // (chronometer tidak diteruskan, bukti 1.0.9), jadi posting
+        // ulang tiap detik tampil berubah selama layar menyala;
+        // layar mati bucket menit saja. Anti-flicker: ID sama,
+        // onlyAlertOnce, kanal senyap, title/teks/ikon tetap, tanpa
+        // startForeground ulang (jalur flicker 1.0.5/1.0.6 mati).
+        val stateKey = NotificationTimerPolicy.updateKey(
+            mode = snapshot.state.mode.name,
+            awaitingConfirm = snapshot.awaitingConfirm,
+            awaitingFocusDecision = snapshot.awaitingFocusDecision,
+            awaitingRewardGate = snapshot.awaitingRewardGate,
+            pausedForFlip = flipPausedForNotification,
+            remainingMs = snapshot.remainingMs,
+            overtimeSec = snapshot.overtimeSec,
+            phaseEndEpochMs = snapshot.state.phaseEndEpochMs,
+            screenOn = screenOn,
+        )
         if (stateKey == lastNotificationStateKey) {
             return
         }

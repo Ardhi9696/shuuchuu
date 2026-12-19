@@ -145,10 +145,11 @@ object ShuuchuuNotifications {
      * confirm, chronometer dimatikan agar angka tidak basi/berbohong.
      *
      * Android 16/API 36: notifikasi yang sama diminta dipromosikan
-     * menjadi Live Update (status-bar chip/capsule). Timer berjalan
-     * memakai chronometer countdown resmi agar chip mm:ss realtime
-     * dihitung OS; short critical text hanya untuk keadaan
-     * berhenti (Flip/Oke/Focus) karena ia menimpa chronometer.
+     * menjadi Live Update (status-bar chip/capsule). HyperOS tidak
+     * meneruskan chronometer ke capsule (bukti 1.0.9: capsule hanya
+     * "Shuuchuu \u00b7 Fokus"), jadi short critical text mm:ss yang
+     * di-update per detik selama layar menyala; chronometer tetap
+     * untuk expanded/shade.
      * Syarat resmi: BigTextStyle, ongoing, title,
      * izin POST_PROMOTED_NOTIFICATIONS, bukan group summary/custom
      * view/colorized, channel bukan IMPORTANCE_MIN.
@@ -203,12 +204,11 @@ object ShuuchuuNotifications {
             .setContentIntent(mainActivityIntent(context))
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        // Live Updates resmi: chip memakai setShortCriticalText ATAU
-        // setWhen; chronometer countdown ditampilkan sebagai timer
-        // chip. Short text statis "10m" menimpa chronometer (bug
-        // capsule tidak realtime), jadi selama timer berjalan short
-        // text tidak dipasang dan OS menghitung mm:ss dari anchor
-        // akhir fase tanpa notify tiap detik (anti-flicker 1.0.6).
+        // Fallback capsule: short critical text mm:ss (terbukti
+        // tampil di HyperIsland), chronometer untuk shade. Posting
+        // per detik anti-flicker: ID sama, onlyAlertOnce, kanal
+        // senyap tanpa getar, title/teks/ikon tetap \u2014 hanya short
+        // text yang berubah; tanpa startForeground ulang.
         val display = snapshot?.let {
             NotificationTimerPolicy.decide(
                 awaitingConfirm = it.awaitingConfirm,
@@ -216,6 +216,8 @@ object ShuuchuuNotifications {
                 awaitingRewardGate = it.awaitingRewardGate,
                 pausedForFlip = pausedForFlip,
                 overtime = it.overtimeSec > 0,
+                remainingMs = it.remainingMs,
+                overtimeSec = it.overtimeSec,
             )
         }
         if (snapshot != null && display?.useChronometer == true) {
@@ -233,8 +235,6 @@ object ShuuchuuNotifications {
             // kegagalan setter tidak boleh menjatuhkan notifikasi sesi.
             runCatching {
                 builder.setRequestPromotedOngoing(true)
-                // Hanya keadaan berhenti yang memakai short text;
-                // timer berjalan membiarkan chronometer chip bicara.
                 display?.shortCriticalText?.let {
                     builder.setShortCriticalText(it)
                 }
