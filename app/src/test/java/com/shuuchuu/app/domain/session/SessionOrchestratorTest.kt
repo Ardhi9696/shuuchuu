@@ -335,9 +335,9 @@ class SessionOrchestratorTest {
         assertEquals(ShuuchuuMode.REWARD, reward.snapshot.state.mode)
         // REWARD selesai: menunggu confirm, COOLDOWN belum jalan.
         clock.advanceBy(5 * 60_000L)
-        val waiting = gated.tick() as OrchestratorOutcome.Running
-        assertEquals(ShuuchuuMode.REWARD, waiting.snapshot.state.mode)
-        assertTrue(waiting.snapshot.awaitingConfirm)
+        val waitingCooldown = gated.tick() as OrchestratorOutcome.Running
+        assertEquals(ShuuchuuMode.REWARD, waitingCooldown.snapshot.state.mode)
+        assertTrue(waitingCooldown.snapshot.awaitingConfirm)
         val cooldown = gated.confirmTransition() as OrchestratorOutcome.Running
         assertEquals(ShuuchuuMode.COOLDOWN, cooldown.snapshot.state.mode)
     }
