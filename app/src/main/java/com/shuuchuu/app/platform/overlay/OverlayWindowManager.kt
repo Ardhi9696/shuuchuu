@@ -5,15 +5,27 @@ import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
+import android.view.Gravity
 import android.view.WindowManager
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +33,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFeatureSettings
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.Lifecycle
@@ -39,7 +57,10 @@ import com.shuuchuu.app.core.designsystem.ShuuchuuPalette
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
 import com.shuuchuu.app.core.designsystem.ShuuchuuTheme
 import com.shuuchuu.app.core.permission.PermissionChecker
+import com.shuuchuu.app.core.permission.PermissionIntents
+import com.shuuchuu.app.domain.model.ShuuchuuMode
 import com.shuuchuu.app.domain.oslogic.OverlayDecision
+import com.shuuchuu.app.domain.session.PhaseAlarmPolicy
 import com.shuuchuu.app.domain.session.SessionSnapshot
 import com.shuuchuu.app.domain.session.TimerFormat
 import com.shuuchuu.app.ui.lock.LockOverlayScreen
@@ -47,6 +68,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
+
+private val OverlayDecision.isIsland: Boolean
+    get() = this == OverlayDecision.SHOW_ISLAND_PILL ||
+        this == OverlayDecision.SHOW_ISLAND_EXPANDED
 
 /** Pemilik lifecycle minimal untuk ComposeView di window overlay. */
 private class OverlayOwners : LifecycleOwner, ViewModelStoreOwner,
@@ -96,6 +121,10 @@ class OverlayWindowManager @Inject constructor(
     /** Snapshot sesi untuk konten overlay; di-update service tiap tick. */
     val snapshotFlow = MutableStateFlow<SessionSnapshot?>(null)
 
+    /** Keputusan aktif; pill->expanded memakai window yang sama agar
+     *  animasi membesar spring benar-benar terlihat. */
+    val decisionFlow = MutableStateFlow(OverlayDecision.HIDE)
+
     /** Jam bangun untuk microcopy Prepare Sleep di overlay. */
     @Volatile
     var wakeHour: Int = 6
@@ -109,6 +138,12 @@ class OverlayWindowManager @Inject constructor(
 
     @Volatile
     var onConfirmTransition: (() -> Unit)? = null
+
+    @Volatile
+    var onChooseOvertime: (() -> Unit)? = null
+
+    @Volatile
+    var onChooseRest: (() -> Unit)? = null
 
     private var composeView: ComposeView? = null
     private var owners: OverlayOwners? = null
@@ -128,6 +163,13 @@ class OverlayWindowManager @Inject constructor(
             return
         }
         if (composeView != null && currentDecision == decision) return
+        val islandToIsland = composeView != null &&
+            currentDecision.isIsland && decision.isIsland
+        if (islandToIsland) {
+            currentDecision = decision
+            decisionFlow.value = decision
+            return
+        }
         hide()
         show(decision)
     }
@@ -140,6 +182,7 @@ class OverlayWindowManager @Inject constructor(
         owners = null
         composeView = null
         currentDecision = OverlayDecision.HIDE
+        decisionFlow.value = OverlayDecision.HIDE
     }
 
     private fun show(decision: OverlayDecision) {
@@ -155,11 +198,38 @@ class OverlayWindowManager @Inject constructor(
             setContent {
                 ShuuchuuTheme(darkTheme = true) {
                     val snapshot by snapshotFlow.collectAsState()
+                    val liveDecision by decisionFlow.collectAsState()
                     // IME insets modern: konten (dialog kode darurat)
                     // terangkat di atas keyboard tanpa
                     // SOFT_INPUT_ADJUST_RESIZE yang deprecated.
-                    Box(Modifier.fillMaxSize().imePadding()) {
-                    when (decision) {
+                    val island = liveDecision == OverlayDecision.SHOW_ISLAND_PILL ||
+                        liveDecision == OverlayDecision.SHOW_ISLAND_EXPANDED
+                    Box(
+                        if (island) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier.fillMaxSize().imePadding()
+                        },
+                    ) {
+                    when (liveDecision) {
+                        OverlayDecision.SHOW_ISLAND_PILL,
+                        OverlayDecision.SHOW_ISLAND_EXPANDED,
+                        -> snapshot?.let { snap ->
+                            DynamicIslandContent(
+                                snapshot = snap,
+                                expanded =
+                                    liveDecision ==
+                                        OverlayDecision.SHOW_ISLAND_EXPANDED,
+                                onTapPill = { openMainActivity() },
+                                onConfirm = {
+                                    onConfirmTransition?.invoke()
+                                },
+                                onOvertime = { onChooseOvertime?.invoke() },
+                                onRest = { onChooseRest?.invoke() },
+                                onOpenFocus = { openFocusModeSettings() },
+                            )
+                        }
+
                         OverlayDecision.SHOW_LOCK -> snapshot?.let { snap ->
                             LockOverlayScreen(
                                 snapshot = snap,
@@ -188,15 +258,36 @@ class OverlayWindowManager @Inject constructor(
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
         }
+        val island = decision == OverlayDecision.SHOW_ISLAND_PILL ||
+            decision == OverlayDecision.SHOW_ISLAND_EXPANDED
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
+            if (island) {
+                WindowManager.LayoutParams.WRAP_CONTENT
+            } else {
+                WindowManager.LayoutParams.MATCH_PARENT
+            },
             type,
-            // Tanpa FLAG_KEEP_SCREEN_ON (hemat daya, Dok. 04) dan tanpa
-            // FLAG_NOT_FOCUSABLE supaya keyboard kode darurat bisa naik.
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            if (island) {
+                // Island bisa diketuk tapi tidak mencuri fokus/keyboard
+                // dan sentuhan di luar pill diteruskan ke aplikasi lain.
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            } else {
+                // Tanpa FLAG_KEEP_SCREEN_ON (hemat daya, Dok. 04) dan
+                // tanpa FLAG_NOT_FOCUSABLE supaya keyboard kode
+                // darurat bisa naik.
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            },
             PixelFormat.TRANSLUCENT,
         ).apply {
+            if (island) {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                // Di bawah status bar/cutout umum; pill tidak menutupi
+                // jam permanen karena berada di tengah atas.
+                y = (40 * context.resources.displayMetrics.density).toInt()
+            }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                 // API 26-29 belum punya IME insets yang andal untuk
                 // window overlay; adjust-resize lama dipertahankan
@@ -212,12 +303,14 @@ class OverlayWindowManager @Inject constructor(
             composeView = view
             owners = overlayOwners
             currentDecision = decision
+            decisionFlow.value = decision
         }.onFailure { error ->
             Log.w(TAG, "Menampilkan overlay gagal (izin dicabut?)", error)
             overlayOwners.destroy()
             composeView = null
             owners = null
             currentDecision = OverlayDecision.HIDE
+            decisionFlow.value = OverlayDecision.HIDE
         }
     }
 
@@ -232,8 +325,200 @@ class OverlayWindowManager @Inject constructor(
         }.onFailure { Log.w(TAG, "Membuka Shuuchuu dari overlay gagal", it) }
     }
 
+    private fun openFocusModeSettings() {
+        for (intent in PermissionIntents.focusModeSettingsIntents(context)) {
+            val resolved = runCatching {
+                context.packageManager.resolveActivity(intent, 0) != null
+            }.getOrDefault(false)
+            if (!resolved) continue
+            val opened = runCatching {
+                context.startActivity(
+                    Intent(intent).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    },
+                )
+            }.onFailure {
+                Log.w(TAG, "Membuka Focus Mode dari island gagal", it)
+            }.isSuccess
+            if (opened) return
+        }
+        Log.w(TAG, "Tidak ada layar Focus Mode yang bisa dibuka")
+    }
+
     private companion object {
         const val TAG = "OverlayWindowManager"
+    }
+}
+
+/**
+ * Dynamic Island Shuuchuu (overlay sendiri, bukan fitur OS): pill
+ * fase+sisa waktu selama sesi di aplikasi lain, membesar dengan
+ * spring menjadi kartu confirm saat transisi menunggu. Ini jaminan
+ * floating yang tidak bergantung heads-up OEM.
+ */
+@Composable
+private fun DynamicIslandContent(
+    snapshot: SessionSnapshot,
+    expanded: Boolean,
+    onTapPill: () -> Unit,
+    onConfirm: () -> Unit,
+    onOvertime: () -> Unit,
+    onRest: () -> Unit,
+    onOpenFocus: () -> Unit,
+) {
+    val mode = snapshot.state.mode
+    val dot = when (mode) {
+        ShuuchuuMode.FOCUS -> ShuuchuuPalette.ToriiVermilion
+        ShuuchuuMode.REWARD -> ShuuchuuPalette.KinDark
+        ShuuchuuMode.OFFLINE_REST -> ShuuchuuPalette.BambooDark
+        ShuuchuuMode.COOLDOWN -> ShuuchuuPalette.IndigoDark
+        else -> ShuuchuuPalette.ShuIroSoft
+    }
+    val phaseLabel = when (mode) {
+        ShuuchuuMode.FOCUS -> "Fokus"
+        ShuuchuuMode.OFFLINE_REST -> "Istirahat"
+        ShuuchuuMode.REWARD -> "Reward"
+        ShuuchuuMode.COOLDOWN -> "Transisi"
+        ShuuchuuMode.PREPARE_SLEEP -> "Tidur"
+        ShuuchuuMode.STANDBY -> "Siaga"
+    }
+    val timeText = when {
+        snapshot.overtimeSec > 0 ->
+            TimerFormat.formatOvertimeSec(snapshot.overtimeSec)
+        snapshot.awaitingConfirm || snapshot.awaitingFocusDecision -> "00:00"
+        else -> TimerFormat.formatRemainingMs(snapshot.remainingMs)
+    }
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = 260f,
+                    ),
+                )
+                .then(
+                    if (expanded) {
+                        Modifier
+                    } else {
+                        Modifier.clickable { onTapPill() }
+                    },
+                ),
+            shape = RoundedCornerShape(if (expanded) 28.dp else 999.dp),
+            color = ShuuchuuPalette.SumiBg,
+            contentColor = ShuuchuuPalette.WashiText,
+            shadowElevation = 10.dp,
+        ) {
+            if (!expanded) {
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp,
+                        vertical = 9.dp,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(dot),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = phaseLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = ShuuchuuPalette.SumiOnSurfaceVariant,
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(dot),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = when {
+                                snapshot.awaitingFocusDecision ->
+                                    "Fokus selesai"
+                                snapshot.awaitingRewardGate ->
+                                    "Matikan Focus Mode dulu"
+                                else -> "$phaseLabel selesai"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    Text(
+                        text = when {
+                            snapshot.awaitingFocusDecision ->
+                                "Oke, masuk Istirahat No HP — atau " +
+                                    "lanjut Overtime?"
+                            snapshot.awaitingRewardGate ->
+                                "Reward belum mulai. Matikan Focus " +
+                                    "Mode OS, lalu confirm."
+                            snapshot.pendingTransitionTo != null ->
+                                "Tekan confirm untuk pindah sesi. " +
+                                    "Sudah menunggu " +
+                                    "${snapshot.confirmWaitSec} detik."
+                            else -> "Menunggu confirm untuk pindah sesi."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ShuuchuuPalette.SumiOnSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(10.dp),
+                    ) {
+                        when {
+                            snapshot.awaitingFocusDecision -> {
+                                Button(onClick = onRest) {
+                                    Text("Oke, Istirahat")
+                                }
+                                OutlinedButton(onClick = onOvertime) {
+                                    Text("Overtime")
+                                }
+                            }
+                            snapshot.awaitingRewardGate -> {
+                                Button(onClick = onOpenFocus) {
+                                    Text("Buka Focus Mode OS")
+                                }
+                                OutlinedButton(onClick = onConfirm) {
+                                    Text(
+                                        PhaseAlarmPolicy.confirmLabel(
+                                            ShuuchuuMode.REWARD,
+                                        ),
+                                    )
+                                }
+                            }
+                            else -> Button(onClick = onConfirm) {
+                                Text(
+                                    snapshot.pendingTransitionTo?.let {
+                                        PhaseAlarmPolicy.confirmLabel(it)
+                                    } ?: "Oke",
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

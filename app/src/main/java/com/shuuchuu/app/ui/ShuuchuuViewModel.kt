@@ -300,6 +300,10 @@ class ShuuchuuViewModel @Inject constructor(
         preferencesStore.setDndEnabled(enabled)
     }
 
+    fun setDynamicIsland(enabled: Boolean) = updateToggle {
+        preferencesStore.setDynamicIslandEnabled(enabled)
+    }
+
     private fun updateToggle(action: suspend () -> Unit) {
         viewModelScope.launch {
             runCatching { action() }

@@ -30,6 +30,9 @@ class OsDecisionsTest {
         mode: ShuuchuuMode,
         pkg: String?,
         callActive: Boolean = false,
+        awaitingDecision: Boolean = false,
+        dynamicIslandEnabled: Boolean = true,
+        rewardGateWaiting: Boolean = false,
     ) = OverlayPolicy.decide(
         mode = mode,
         foregroundPackage = pkg,
@@ -38,12 +41,15 @@ class OsDecisionsTest {
         launcherPackages = launchers,
         rules = rules,
         callActive = callActive,
+        rewardGateWaiting = rewardGateWaiting,
+        awaitingDecision = awaitingDecision,
+        dynamicIslandEnabled = dynamicIslandEnabled,
     )
 
     @Test
     fun `TC-PM standby dan reward tidak pernah overlay`() {
         assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.STANDBY, "com.social.app"))
-        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.REWARD, "com.social.app"))
+        assertEquals(OverlayDecision.SHOW_ISLAND_PILL, overlay(ShuuchuuMode.REWARD, "com.social.app"))
     }
 
     @Test
@@ -52,8 +58,8 @@ class OsDecisionsTest {
             OverlayDecision.SHOW_FOCUS_INTERCEPT,
             overlay(ShuuchuuMode.FOCUS, "com.social.app"),
         )
-        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, "com.chat.app"))
-        assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, "com.android.launcher3"))
+        assertEquals(OverlayDecision.SHOW_ISLAND_PILL, overlay(ShuuchuuMode.FOCUS, "com.chat.app"))
+        assertEquals(OverlayDecision.SHOW_ISLAND_PILL, overlay(ShuuchuuMode.FOCUS, "com.android.launcher3"))
         assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, "com.bank.app"))
     }
 
@@ -89,6 +95,76 @@ class OsDecisionsTest {
     fun `degradasi tanpa usage access - kunci tetap tampil focus tidak`() {
         assertEquals(OverlayDecision.SHOW_LOCK, overlay(ShuuchuuMode.OFFLINE_REST, null))
         assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.FOCUS, null))
+    }
+
+    @Test
+    fun `banner confirm tampil di fase non-kunci di atas app lain`() {
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_EXPANDED,
+            overlay(ShuuchuuMode.FOCUS, "com.chat.app", awaitingDecision = true),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_EXPANDED,
+            overlay(ShuuchuuMode.REWARD, "com.social.app", awaitingDecision = true),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_EXPANDED,
+            overlay(ShuuchuuMode.REWARD, null, awaitingDecision = true),
+        )
+    }
+
+    @Test
+    fun `banner tidak dobel dengan kunci dan tidak menutupi panggilan`() {
+        assertEquals(
+            OverlayDecision.SHOW_LOCK,
+            overlay(ShuuchuuMode.COOLDOWN, "com.social.app", awaitingDecision = true),
+        )
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(ShuuchuuMode.REWARD, own, awaitingDecision = true),
+        )
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(ShuuchuuMode.REWARD, "com.android.dialer", awaitingDecision = true),
+        )
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(
+                ShuuchuuMode.REWARD, "com.social.app",
+                callActive = true, awaitingDecision = true,
+            ),
+        )
+        // Gerbang Reward: Wellbeing/Pengaturan bebas agar Focus bisa dimatikan.
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(
+                ShuuchuuMode.OFFLINE_REST, "com.android.settings",
+                awaitingDecision = true, rewardGateWaiting = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `island pill bisa dimatikan tapi expanded confirm tetap tampil`() {
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(ShuuchuuMode.REWARD, "com.social.app", dynamicIslandEnabled = false),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_EXPANDED,
+            overlay(
+                ShuuchuuMode.REWARD, "com.social.app",
+                awaitingDecision = true, dynamicIslandEnabled = false,
+            ),
+        )
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(ShuuchuuMode.FOCUS, own),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_LOCK,
+            overlay(ShuuchuuMode.OFFLINE_REST, "com.social.app"),
+        )
     }
 
     private fun notif(

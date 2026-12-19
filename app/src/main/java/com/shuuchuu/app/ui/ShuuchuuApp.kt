@@ -325,6 +325,7 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                     onFocusModeGate = viewModel::setFocusModeGate,
                     onFlipPhone = viewModel::setFlipPhone,
                     onDnd = viewModel::setDnd,
+                    onDynamicIsland = viewModel::setDynamicIsland,
                     onRequestPermission = viewModel::requestPermission,
                     onSleepScheduleEnabled = viewModel::setSleepScheduleEnabled,
                     onUpdateSleepSchedule = viewModel::updateSleepSchedule,

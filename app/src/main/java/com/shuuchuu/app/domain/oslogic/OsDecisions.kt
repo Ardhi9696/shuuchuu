@@ -25,6 +25,12 @@ enum class OverlayDecision {
 
     /** Layar kunci OLED penuh (OFFLINE_REST/COOLDOWN/PREPARE_SLEEP). */
     SHOW_LOCK,
+
+    /** Dynamic Island pill kecil fase + sisa waktu di aplikasi lain. */
+    SHOW_ISLAND_PILL,
+
+    /** Dynamic Island membesar menunggu confirm transisi. */
+    SHOW_ISLAND_EXPANDED,
 }
 
 /**
@@ -50,6 +56,8 @@ object OverlayPolicy {
         rules: Map<String, AppRuleFlags>,
         callActive: Boolean,
         rewardGateWaiting: Boolean = false,
+        awaitingDecision: Boolean = false,
+        dynamicIslandEnabled: Boolean = true,
     ): OverlayDecision {
         if (callActive) return OverlayDecision.HIDE
         // Gerbang Reward: user wajib bisa membuka Focus Mode OS /
@@ -58,15 +66,39 @@ object OverlayPolicy {
         if (rewardGateWaiting && foregroundPackage in REWARD_GATE_EXEMPT) {
             return OverlayDecision.HIDE
         }
+        val pkg = foregroundPackage
+        if (awaitingDecision) {
+            // Confirm di layar kunci yang ada untuk mode kunci; banner
+            // melayang hanya untuk fase non-kunci (FOCUS selesai,
+            // REWARD selesai) di atas aplikasi lain. Aplikasi sendiri
+            // sudah punya UI confirm, panggilan/alarm tidak ditutupi.
+            if (pkg == ownPackage || pkg in absoluteWhitelist) {
+                return OverlayDecision.HIDE
+            }
+            return if (mode.isLockMode) {
+                OverlayDecision.SHOW_LOCK
+            } else {
+                OverlayDecision.SHOW_ISLAND_EXPANDED
+            }
+        }
+        if (dynamicIslandEnabled && !mode.isLockMode &&
+            mode != ShuuchuuMode.STANDBY && pkg != null &&
+            pkg != ownPackage && pkg !in absoluteWhitelist &&
+            rules[pkg]?.alwaysAllowed != true &&
+            !(mode == ShuuchuuMode.FOCUS && rules[pkg]?.blockedInFocus == true)
+        ) {
+            return OverlayDecision.SHOW_ISLAND_PILL
+        }
         if (mode == ShuuchuuMode.STANDBY || mode == ShuuchuuMode.REWARD) {
             return OverlayDecision.HIDE
         }
-        val pkg = foregroundPackage
-            ?: return if (mode.isLockMode) {
+        if (pkg == null) {
+            return if (mode.isLockMode) {
                 OverlayDecision.SHOW_LOCK
             } else {
                 OverlayDecision.HIDE
             }
+        }
         if (pkg == ownPackage || pkg in absoluteWhitelist) {
             return OverlayDecision.HIDE
         }

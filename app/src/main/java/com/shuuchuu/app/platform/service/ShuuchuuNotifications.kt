@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.shuuchuu.app.MainActivity
 import com.shuuchuu.app.R
@@ -20,7 +23,7 @@ object ShuuchuuNotifications {
     const val CHANNEL_SESSION = "shuuchuu_session"
     const val CHANNEL_SLEEP = "shuuchuu_sleep"
     const val CHANNEL_SUMMARY = "shuuchuu_summary"
-    const val CHANNEL_ALARM = "shuuchuu_phase_alarm_v2"
+    const val CHANNEL_ALARM = "shuuchuu_phase_alarm_v3"
 
     /** Aksi notifikasi alarm transisi (ditangani PhaseTransitionReceiver). */
     const val ACTION_ALARM_CONFIRM = "com.shuuchuu.app.action.ALARM_CONFIRM"
@@ -65,12 +68,22 @@ object ShuuchuuNotifications {
             ).apply {
                 description = "Alarm bunyi + notifikasi ngambang saat fase " +
                     "selesai dan berpindah"
-                // Kanal v2: kanal lama senyap/tanpa getar membuat
-                // heads-up tidak peek dan importance-nya tidak bisa
-                // dinaikkan setelah terbuat di perangkat user.
-                // Getar kanal memicu peek; ringtone loop dimainkan
+                // Kanal v3: v2 sengaja senyap (setSound null) dan di
+                // HyperOS notifikasi senyap tidak melayang walau
+                // IMPORTANCE_HIGH + getar. Kanal baru wajib berbunyi
+                // agar peek; ringtone loop tetap dimainkan
                 // PhaseAlarmController sampai confirm.
-                setSound(null, null)
+                setSound(
+                    RingtoneManager.getDefaultUri(
+                        RingtoneManager.TYPE_NOTIFICATION,
+                    ),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(
+                            AudioAttributes.CONTENT_TYPE_SONIFICATION,
+                        )
+                        .build(),
+                )
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0L, 250L, 150L, 250L)
                 // Lolos DND yang dipasang Shuuchuu sendiri (butuh akses
@@ -180,6 +193,11 @@ object ShuuchuuNotifications {
             .setAutoCancel(false)
             .setOnlyAlertOnce(false)
             .setVibrate(longArrayOf(0L, 250L, 150L, 250L))
+            .setSound(
+                RingtoneManager.getDefaultUri(
+                    RingtoneManager.TYPE_NOTIFICATION,
+                ),
+            )
             .setContentIntent(mainActivityIntent(context))
         when {
             rewardGate -> {
@@ -241,6 +259,35 @@ object ShuuchuuNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
+
+    /** Importance kanal alarm saat ini untuk diagnostik Status Izin. */
+    fun alarmChannelImportance(context: Context): Int? {
+        ensureChannels(context)
+        return context.getSystemService(NotificationManager::class.java)
+            ?.getNotificationChannel(CHANNEL_ALARM)?.importance
+    }
+
+    fun importanceLabel(importance: Int?): String = when (importance) {
+        NotificationManager.IMPORTANCE_HIGH -> "Tinggi (melayang)"
+        NotificationManager.IMPORTANCE_DEFAULT -> "Sedang"
+        NotificationManager.IMPORTANCE_LOW -> "Rendah"
+        NotificationManager.IMPORTANCE_MIN -> "Minimal"
+        NotificationManager.IMPORTANCE_NONE -> "Mati"
+        else -> "Belum terbuat"
+    }
+
+    /** Layar pengaturan kanal alarm aplikasi ini. */
+    fun alarmChannelSettingsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ALARM)
+        }
+
+    /** Layar pengaturan notifikasi aplikasi (toggle floating OEM di sini). */
+    fun appNotificationSettingsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        }
 
     fun notify(context: Context, id: Int, notification: Notification) {
         ensureChannels(context)

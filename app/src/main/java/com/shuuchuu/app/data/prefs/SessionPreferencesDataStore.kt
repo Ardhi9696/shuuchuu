@@ -65,6 +65,8 @@ data class SessionPreferences(
     val focusModeGateEnabled: Boolean = false,
     val flipPhoneEnabled: Boolean = false,
     val dndEnabled: Boolean = false,
+    /** Pill Dynamic Island selama sesi; island confirm selalu tampil. */
+    val dynamicIslandEnabled: Boolean = true,
     // Antarmuka & penanda sistem
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val onboardingCompleted: Boolean = false,
@@ -278,6 +280,10 @@ class SessionPreferencesDataStore @Inject constructor(
         dataStore.edit { it[Keys.DND_ENABLED] = enabled }
     }
 
+    suspend fun setDynamicIslandEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.DYNAMIC_ISLAND_ENABLED] = enabled }
+    }
+
     suspend fun setThemeMode(themeMode: ThemeMode) {
         dataStore.edit { it[Keys.THEME_MODE] = themeMode.name }
     }
@@ -334,6 +340,7 @@ class SessionPreferencesDataStore @Inject constructor(
         val FOCUS_MODE_GATE_ENABLED = booleanPreferencesKey("focus_mode_gate_enabled")
         val FLIP_PHONE_ENABLED = booleanPreferencesKey("flip_phone_enabled")
         val DND_ENABLED = booleanPreferencesKey("dnd_enabled")
+        val DYNAMIC_ISLAND_ENABLED = booleanPreferencesKey("dynamic_island_enabled")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val LAST_USAGE_ROLLUP_DATE = stringPreferencesKey("last_usage_rollup_date")
@@ -382,6 +389,7 @@ internal fun Preferences.toSessionPreferences(): SessionPreferences {
         focusModeGateEnabled = this[keys.FOCUS_MODE_GATE_ENABLED] ?: defaults.focusModeGateEnabled,
         flipPhoneEnabled = this[keys.FLIP_PHONE_ENABLED] ?: defaults.flipPhoneEnabled,
         dndEnabled = this[keys.DND_ENABLED] ?: defaults.dndEnabled,
+        dynamicIslandEnabled = this[keys.DYNAMIC_ISLAND_ENABLED] ?: defaults.dynamicIslandEnabled,
         themeMode = ThemeSelectionPolicy.initialTheme(this[keys.THEME_MODE]),
         onboardingCompleted = this[keys.ONBOARDING_COMPLETED] ?: defaults.onboardingCompleted,
         lastUsageRollupDate = this[keys.LAST_USAGE_ROLLUP_DATE] ?: defaults.lastUsageRollupDate,

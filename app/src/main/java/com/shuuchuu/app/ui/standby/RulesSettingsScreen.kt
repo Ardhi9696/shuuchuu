@@ -92,6 +92,7 @@ fun RulesTab(
     onFocusModeGate: (Boolean) -> Unit,
     onFlipPhone: (Boolean) -> Unit,
     onDnd: (Boolean) -> Unit,
+    onDynamicIsland: (Boolean) -> Unit,
     onRequestPermission: (PermissionKind) -> Unit,
     onSleepScheduleEnabled: (Boolean) -> Unit,
     onUpdateSleepSchedule: (Int, Int, Int, Int, Int) -> Unit,
@@ -164,6 +165,7 @@ fun RulesTab(
                     onFocusModeGate = onFocusModeGate,
                     onFlipPhone = onFlipPhone,
                     onDnd = onDnd,
+                    onDynamicIsland = onDynamicIsland,
                 )
             }
             RulesSection.TIDUR -> SectionPage(
@@ -832,6 +834,7 @@ private fun LockSensorSection(
     onFocusModeGate: (Boolean) -> Unit,
     onFlipPhone: (Boolean) -> Unit,
     onDnd: (Boolean) -> Unit,
+    onDynamicIsland: (Boolean) -> Unit,
 ) {
     val prefs = state.preferences
     ShuuchuuCard {
@@ -851,11 +854,20 @@ private fun LockSensorSection(
             checked = prefs.dndEnabled,
             onCheckedChange = onDnd,
         )
+        ToggleRow(
+            label = "Dynamic Island",
+            checked = prefs.dynamicIslandEnabled,
+            onCheckedChange = onDynamicIsland,
+        )
         Text(
             text = "DND butuh akses Jangan Ganggu di section Status " +
                 "Izin; filter gangguanmu disimpan dan dipulihkan " +
                 "persis setelah sesi. Flip Phone memberi toleransi " +
-                "10 detik sebelum bonus jeda bersih hangus.",
+                "10 detik sebelum bonus jeda bersih hangus. " +
+                "Dynamic Island adalah pill fase melayang di " +
+                "aplikasi lain; mematikan toggle hanya " +
+                "menyembunyikan pill selama sesi — island tetap " +
+                "membesar meminta confirm saat pindah sesi.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -974,6 +986,48 @@ private fun PermissionSection(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        // Diagnostik floating: importance kanal alarm + jalan ke
+        // pengaturan notifikasi (toggle Floating notifications OEM).
+        val alarmImportance =
+            com.shuuchuu.app.platform.service.ShuuchuuNotifications
+                .alarmChannelImportance(context)
+        Text(
+            text = "Kanal alarm transisi: " +
+                com.shuuchuu.app.platform.service.ShuuchuuNotifications
+                    .importanceLabel(alarmImportance) +
+                ". Bila notifikasi tidak melayang di Xiaomi/POCO " +
+                "(HyperOS/MIUI), buka pengaturan notifikasi " +
+                "Shuuchuu dan aktifkan \"Floating notifications\" / " +
+                "\"Notifikasi melayang\" bila menu itu ada. " +
+                "Dynamic Island tetap menjadi jaminan floating " +
+                "selama izin overlay aktif.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = {
+                runCatching {
+                    context.startActivity(
+                        com.shuuchuu.app.platform.service
+                            .ShuuchuuNotifications
+                            .appNotificationSettingsIntent(context),
+                    )
+                }.onFailure { error ->
+                    Log.e("RulesTab", "Buka pengaturan notifikasi gagal", error)
+                }
+            }) { Text("Pengaturan Notifikasi") }
+            TextButton(onClick = {
+                runCatching {
+                    context.startActivity(
+                        com.shuuchuu.app.platform.service
+                            .ShuuchuuNotifications
+                            .alarmChannelSettingsIntent(context),
+                    )
+                }.onFailure { error ->
+                    Log.e("RulesTab", "Buka kanal alarm gagal", error)
+                }
+            }) { Text("Kanal Alarm") }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -129,6 +129,18 @@ class ShuuchuuMonitorService : Service() {
                     .onFailure { Log.e(TAG, "Confirm dari overlay gagal", it) }
             }
         }
+        overlayWindowManager.onChooseOvertime = {
+            scope.launch {
+                runCatching { handleOutcome(orchestrator.chooseOvertime()) }
+                    .onFailure { Log.e(TAG, "Overtime dari island gagal", it) }
+            }
+        }
+        overlayWindowManager.onChooseRest = {
+            scope.launch {
+                runCatching { handleOutcome(orchestrator.chooseRest()) }
+                    .onFailure { Log.e(TAG, "Istirahat dari island gagal", it) }
+            }
+        }
         flipPhoneMonitor.onFlipEvent = { event ->
             when (event) {
                 FlipEvent.WARN -> ShuuchuuHaptics(this).play(com.shuuchuu.app.core.designsystem.ShuuchuuHapticPattern.FLIP_REMINDER)
@@ -161,6 +173,8 @@ class ShuuchuuMonitorService : Service() {
         overlayWindowManager.hide()
         overlayWindowManager.onEmergencyExit = null
         overlayWindowManager.onConfirmTransition = null
+        overlayWindowManager.onChooseOvertime = null
+        overlayWindowManager.onChooseRest = null
         flipPhoneMonitor.stop()
         flipPhoneMonitor.onFlipEvent = null
         runCatching { unregisterReceiver(screenReceiver) }
@@ -318,6 +332,11 @@ class ShuuchuuMonitorService : Service() {
                 .getOrDefault(emptyMap()),
             callActive = callStateMonitor.isCallActive(),
             rewardGateWaiting = lastSnapshot?.awaitingRewardGate == true,
+            awaitingDecision = lastSnapshot?.let {
+                it.awaitingFocusDecision || it.awaitingConfirm ||
+                    it.awaitingRewardGate
+            } == true,
+            dynamicIslandEnabled = prefs.dynamicIslandEnabled,
         )
         if (decision != OverlayDecision.HIDE &&
             !permissionChecker.canDrawOverlays()
