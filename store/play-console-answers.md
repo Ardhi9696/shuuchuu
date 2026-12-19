@@ -103,6 +103,7 @@ disclosure di dalam aplikasi; timer dasar berjalan tanpa izin apa pun.
 | `SYSTEM_ALERT_WINDOW` (Display over other apps) | Menampilkan layar jeda hitam penuh selama fase istirahat/transisi/persiapan tidur dan intersep aplikasi terlarang saat Fokus. Panggilan masuk dan alarm sistem selalu didahulukan; Emergency Exit (tahan 5 detik + kode 36 karakter) selalu tersedia sehingga perangkat tidak pernah terkunci permanen. |
 | Notification listener (`BIND_NOTIFICATION_LISTENER_SERVICE`) | Menahan notifikasi pengganggu selama sesi dan menambah **counter integer saja**. Zero content inspection: judul, isi, dan pengirim tidak pernah dibaca, disimpan, atau ditransmisikan. |
 | `SCHEDULE_EXACT_ALARM` | Memulai pengingat H-15 dan kunci persiapan tidur tepat pada jam yang dijadwalkan pengguna sendiri. Bila ditolak, fallback alarm inexact; fitur inti tidak bergantung padanya. |
+| `POST_PROMOTED_NOTIFICATIONS` | Live Updates Android 16/API 36: chip timer sesi berjalan di status bar (ongoing, user-initiated, time-sensitive). Non-runtime, user dapat mematikannya per aplikasi; di bawah API 36 tidak dipakai. |
 | `POST_NOTIFICATIONS` | Notifikasi persisten sesi berjalan (wajib untuk FGS), pengingat persiapan tidur, pengingat soft-cap harian. |
 | `ACCESS_NOTIFICATION_POLICY` (opsional) | Mode Jangan Ganggu sementara selama fase istirahat/tidur atas pilihan pengguna; filter sebelumnya disimpan dan dipulihkan persis. |
 | `READ_PHONE_STATE` (opsional) | Mendeteksi panggilan masuk agar overlay menyingkir seketika. Nomor telepon tidak dibaca/disimpan. |

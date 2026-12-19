@@ -12,6 +12,9 @@ import com.shuuchuu.app.domain.oslogic.SleepScheduleCalculator
 import com.shuuchuu.app.domain.oslogic.SleepWindow
 import com.shuuchuu.app.platform.receiver.PhaseAlarmReceiver
 import com.shuuchuu.app.platform.receiver.PrepareSleepReceiver
+import com.shuuchuu.app.domain.session.PhaseEndAlarmDecision
+import com.shuuchuu.app.domain.session.PhaseEndAlarmPolicy
+import com.shuuchuu.app.domain.session.SessionSnapshot
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -150,6 +153,13 @@ class PrepareSleepScheduler @Inject constructor(
  * Alarm cadangan akhir fase: memastikan transisi tetap terjadi walau
  * proses/service dibunuh OEM. Receiver men-tick orkestrator dan
  * menghidupkan kembali service bila sesi masih aktif.
+ *
+ * Penjadwalan dipanggil dari UI, service, dan receiver aksi/alarm —
+ * bukan hanya service — supaya akhir REWARD tetap punya pemicu latar
+ * walau service belum sempat tick setelah confirm Reward. Dedupe di
+ * sini memakai identitas fase + trigger; [force] dipakai saat fase
+ * berubah/confirm agar alarm lama yang mungkin dibatalkan OEM tidak
+ * dianggap masih ada.
  */
 @Singleton
 class PhaseAlarmScheduler @Inject constructor(
@@ -159,29 +169,87 @@ class PhaseAlarmScheduler @Inject constructor(
     private val alarmManager: AlarmManager?
         get() = context.getSystemService(AlarmManager::class.java)
 
-    fun schedulePhaseEnd(triggerEpochMs: Long) {
-        val manager = alarmManager ?: return
-        if (triggerEpochMs <= System.currentTimeMillis()) return
+    private var lastScheduleKey: String? = null
+
+    @Synchronized
+    fun scheduleForSnapshot(
+        snapshot: SessionSnapshot,
+        force: Boolean = false,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ) {
+        when (
+            val decision = PhaseEndAlarmPolicy.decide(
+                mode = snapshot.state.mode,
+                phaseStartEpochMs = snapshot.state.phaseStartEpochMs,
+                phaseEndEpochMs = snapshot.state.phaseEndEpochMs,
+                remainingMs = snapshot.remainingMs,
+                overtimeSec = snapshot.overtimeSec,
+                awaitingFocusDecision = snapshot.awaitingFocusDecision,
+                awaitingConfirm = snapshot.awaitingConfirm,
+                nowEpochMs = nowEpochMs,
+            )
+        ) {
+            PhaseEndAlarmDecision.Cancel -> cancel()
+            is PhaseEndAlarmDecision.Schedule -> {
+                val key = "${snapshot.state.blockId}:" +
+                    "${snapshot.state.mode}:${snapshot.state.phaseStartEpochMs}:" +
+                    decision.triggerEpochMs
+                if (!force && key == lastScheduleKey) return
+                lastScheduleKey = key
+                schedulePhaseEnd(decision.triggerEpochMs, snapshot.state.mode.name)
+            }
+        }
+    }
+
+    @Synchronized
+    fun schedulePhaseEnd(triggerEpochMs: Long, modeName: String = "?") {
+        val manager = alarmManager ?: run {
+            Log.e(TAG, "AlarmManager tidak tersedia; alarm fase $modeName gagal")
+            return
+        }
+        val trigger = if (triggerEpochMs <= System.currentTimeMillis()) {
+            System.currentTimeMillis() + PhaseEndAlarmPolicy.RETRY_DELAY_MS
+        } else {
+            triggerEpochMs
+        }
+        val exact = permissionChecker.canScheduleExactAlarms()
         runCatching {
-            if (permissionChecker.canScheduleExactAlarms()) {
+            if (exact) {
                 manager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    triggerEpochMs,
+                    trigger,
                     pendingIntent(),
                 )
             } else {
                 manager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    triggerEpochMs,
+                    trigger,
                     pendingIntent(),
                 )
             }
+        }.onSuccess {
+            Log.i(
+                TAG,
+                "Alarm akhir fase $modeName dijadwalkan trigger=$trigger exact=$exact",
+            )
         }.onFailure { error ->
-            Log.w(TAG, "Alarm cadangan fase gagal dijadwalkan", error)
+            Log.w(TAG, "Alarm cadangan fase $modeName gagal, coba inexact", error)
+            runCatching {
+                manager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    trigger,
+                    pendingIntent(),
+                )
+            }.onFailure {
+                Log.e(TAG, "Alarm inexact fase $modeName juga gagal", it)
+                lastScheduleKey = null
+            }
         }
     }
 
+    @Synchronized
     fun cancel() {
+        lastScheduleKey = null
         runCatching { alarmManager?.cancel(pendingIntent()) }
             .onFailure { Log.w(TAG, "Membatalkan alarm fase gagal", it) }
     }

@@ -63,6 +63,7 @@ Each permission is used only on-device:
   Shuuchuu never reads, records, or stores notification titles,
   message content, or senders.
 - **Notifications** (`POST_NOTIFICATIONS`) — the running-session
+- **Live Updates** (`POST_PROMOTED_NOTIFICATIONS`, Android 16+) — shows the session timer chip in the status bar; can be turned off per app in system settings.
   notification, phase-transition alarms, bedtime-preparation reminders, and the daily focus
   soft-cap reminder.
 - **Exact Alarms** (`SCHEDULE_EXACT_ALARM`) — starts the

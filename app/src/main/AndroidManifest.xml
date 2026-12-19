@@ -52,6 +52,10 @@
     <!-- Notifikasi sesi/pengingat tidur (runtime, API 33+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Live Updates Android 16/API 36: chip timer di status bar.
+         Izin non-runtime; user tetap bisa mematikannya per aplikasi. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+
     <!-- Alarm Prepare Sleep tepat waktu; fallback inexact bila ditolak. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 

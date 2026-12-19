@@ -10,7 +10,9 @@ import com.shuuchuu.app.domain.model.ShuuchuuMode
 import com.shuuchuu.app.domain.oslogic.BootRecoveryDecision
 import com.shuuchuu.app.domain.oslogic.BootRecoveryPolicy
 import com.shuuchuu.app.domain.session.PhaseAlarmPolicy
+import com.shuuchuu.app.domain.session.OrchestratorOutcome
 import com.shuuchuu.app.domain.session.SessionOrchestrator
+import com.shuuchuu.app.platform.alarm.PhaseAlarmScheduler
 import com.shuuchuu.app.platform.alarm.PrepareSleepScheduler
 import com.shuuchuu.app.platform.alarm.SleepAlarmKind
 import com.shuuchuu.app.platform.alarm.SleepCoordinator
@@ -183,13 +185,32 @@ class PhaseAlarmReceiver : BroadcastReceiver() {
     @Inject
     lateinit var phaseAlarmController: PhaseAlarmController
 
+    @Inject
+    lateinit var phaseAlarmScheduler: PhaseAlarmScheduler
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_PHASE_END) return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
+                Log.i(TAG, "Alarm akhir fase diterima")
                 runCatching { orchestrator.tick() }
-                    .onSuccess { phaseAlarmController.onOutcome(it) }
+                    .onSuccess { outcome ->
+                        phaseAlarmController.onOutcome(outcome)
+                        // Alarm bisa terbangun sebelum timer monotonic
+                        // selesai (skew anchor/OEM): jadwalkan trigger
+                        // berikutnya/retry, jangan hilang sampai app
+                        // dibuka. Awaiting confirm = ringtone/notif
+                        // sudah dipasang controller di atas.
+                        when (outcome) {
+                            is OrchestratorOutcome.Running ->
+                                phaseAlarmScheduler.scheduleForSnapshot(
+                                    outcome.snapshot,
+                                    force = true,
+                                )
+                            else -> phaseAlarmScheduler.cancel()
+                        }
+                    }
                     .onFailure { Log.e(TAG, "Tick alarm fase gagal", it) }
                 val prefs = preferencesStore.preferences.first()
                 if (prefs.activeMode != ShuuchuuMode.STANDBY) {
@@ -217,6 +238,12 @@ class ExactAlarmPermissionReceiver : BroadcastReceiver() {
     @Inject
     lateinit var scheduler: PrepareSleepScheduler
 
+    @Inject
+    lateinit var orchestrator: SessionOrchestrator
+
+    @Inject
+    lateinit var phaseAlarmScheduler: PhaseAlarmScheduler
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !=
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
@@ -229,6 +256,18 @@ class ExactAlarmPermissionReceiver : BroadcastReceiver() {
                 val prefs = preferencesStore.preferences.first()
                 runCatching { scheduler.reschedule(prefs) }
                     .onFailure { Log.e(TAG, "Jadwal ulang exact alarm gagal", it) }
+                runCatching { orchestrator.tick() }
+                    .onSuccess { outcome ->
+                        if (outcome is OrchestratorOutcome.Running) {
+                            phaseAlarmScheduler.scheduleForSnapshot(
+                                outcome.snapshot,
+                                force = true,
+                            )
+                        }
+                    }
+                    .onFailure {
+                        Log.e(TAG, "Jadwal ulang alarm fase exact gagal", it)
+                    }
             } finally {
                 pendingResult.finish()
             }
@@ -252,6 +291,9 @@ class PhaseTransitionReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var phaseAlarmController: PhaseAlarmController
+
+    @Inject
+    lateinit var phaseAlarmScheduler: PhaseAlarmScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
         val pendingResult = goAsync()
@@ -282,7 +324,17 @@ class PhaseTransitionReceiver : BroadcastReceiver() {
                 // Controller membisukan hanya bila keadaan menunggu
                 // benar-benar selesai; gerbang Reward yang masih
                 // tertutup tetap berbunyi/menunggu.
-                outcome?.let { phaseAlarmController.onOutcome(it) }
+                outcome?.let {
+                    phaseAlarmController.onOutcome(it)
+                    when (it) {
+                        is OrchestratorOutcome.Running ->
+                            phaseAlarmScheduler.scheduleForSnapshot(
+                                it.snapshot,
+                                force = true,
+                            )
+                        else -> phaseAlarmScheduler.cancel()
+                    }
+                }
                 val prefs = runCatching { orchestrator.currentPreferences() }
                     .onFailure { Log.e(TAG, "Membaca preferensi pasca-aksi gagal", it) }
                     .getOrNull()

@@ -90,7 +90,8 @@ class ShuuchuuMonitorService : Service() {
     private var screenOn = true
     private var lastSnapshot: SessionSnapshot? = null
     private var lastNotifiedSecond = -1L
-    private var lastPhaseEndEpochMs = 0L
+    private var flipPausedForNotification = false
+    private var lastNotificationStateKey: String? = null
     private var flipPhaseKey: String? = null
     private var flipLiftedSinceMs: Long? = null
     private var flipHasFlippedThisPhase = false
@@ -285,9 +286,13 @@ class ShuuchuuMonitorService : Service() {
                     }
                 }
                 updateNotification(outcome.snapshot)
-                schedulePhaseBackupAlarm(outcome.snapshot)
+                phaseAlarmScheduler.scheduleForSnapshot(
+                    outcome.snapshot,
+                    force = outcome.phaseChanged,
+                )
             }
             is OrchestratorOutcome.Finished -> {
+                phaseAlarmScheduler.cancel()
                 lastSnapshot = null
                 overlayWindowManager.snapshotFlow.value = null
                 overlayWindowManager.hide()
@@ -334,26 +339,25 @@ class ShuuchuuMonitorService : Service() {
 
     private fun updateNotification(snapshot: SessionSnapshot) {
         val second = snapshot.remainingMs / 1_000L
-        if (second == lastNotifiedSecond && !snapshot.awaitingFocusDecision &&
-            !snapshot.awaitingConfirm
-        ) return
+        val stateKey = "${snapshot.state.mode}:${snapshot.awaitingConfirm}:" +
+            "${snapshot.awaitingFocusDecision}:${snapshot.awaitingRewardGate}:" +
+            "$flipPausedForNotification:${snapshot.overtimeSec}"
+        if (second == lastNotifiedSecond && stateKey == lastNotificationStateKey) {
+            return
+        }
         lastNotifiedSecond = second
+        lastNotificationStateKey = stateKey
         val manager = getSystemService(android.app.NotificationManager::class.java)
         runCatching {
             manager?.notify(
                 ShuuchuuNotifications.ID_FOREGROUND,
-                ShuuchuuNotifications.foregroundNotification(this, snapshot),
+                ShuuchuuNotifications.foregroundNotification(
+                    this,
+                    snapshot,
+                    pausedForFlip = flipPausedForNotification,
+                ),
             )
         }.onFailure { Log.w(TAG, "Update notifikasi service gagal", it) }
-    }
-
-    private fun schedulePhaseBackupAlarm(snapshot: SessionSnapshot) {
-        val phaseEnd = snapshot.state.phaseEndEpochMs
-        if (phaseEnd == lastPhaseEndEpochMs) return
-        lastPhaseEndEpochMs = phaseEnd
-        // FOCUS: alarm di akhir fase hanya membangunkan untuk prompt
-        // overtime; transisi paksa tetap di cap +30 oleh orkestrator.
-        phaseAlarmScheduler.schedulePhaseEnd(phaseEnd)
     }
 
     /** Overlay, flip, DND — dievaluasi tiap tick, semua degradasi aman. */
@@ -405,6 +409,11 @@ class ShuuchuuMonitorService : Service() {
         val shouldRun = inRest &&
             (prefs.flipPhoneEnabled || prefs.flipRequiredEnabled)
         if (!shouldRun) {
+            if (flipPausedForNotification) {
+                flipPausedForNotification = false
+                lastNotificationStateKey = null
+                lastSnapshot?.let { updateNotification(it) }
+            }
             releaseWakeLock()
             if (flipPhoneMonitor.isRunning) flipPhoneMonitor.stop()
             flipPhaseKey = null
@@ -460,6 +469,16 @@ class ShuuchuuMonitorService : Service() {
             callActive = callStateMonitor.isCallActive(),
             hasFlippedThisPhase = flipHasFlippedThisPhase,
         )
+        val pausedNow = decision == RequiredFlipDecision.PAUSED_GRACE ||
+            decision == RequiredFlipDecision.PAUSED_BUZZ
+        if (pausedNow != flipPausedForNotification) {
+            flipPausedForNotification = pausedNow
+            lastNotificationStateKey = null
+            lastSnapshot?.let { updateNotification(it) }
+            // Akhir fase bergeser selama pause; jadwalkan ulang alarm
+            // latar ke anchor terbaru (dedupe scheduler menangani).
+            lastSnapshot?.let { phaseAlarmScheduler.scheduleForSnapshot(it) }
+        }
         // Flip-to-Tick: pause timer selama belum telungkup.
         if (decision == RequiredFlipDecision.PAUSED_GRACE ||
             decision == RequiredFlipDecision.PAUSED_BUZZ

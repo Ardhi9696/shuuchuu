@@ -64,6 +64,7 @@ tanpa izin apa pun. Setiap izin hanya dipakai di perangkat:
   Shuuchuu tidak membaca, mencatat, atau menyimpan judul, isi pesan,
   maupun pengirim notifikasi.
 - **Notifikasi** (`POST_NOTIFICATIONS`) — notifikasi sesi yang sedang berjalan, alarm transisi fase,
+- **Live Updates** (`POST_PROMOTED_NOTIFICATIONS`, Android 16+) — menampilkan chip timer sesi di status bar; dapat dimatikan per aplikasi di pengaturan sistem.
   pengingat persiapan tidur, dan pengingat batas fokus
   harian.
 - **Alarm Tepat Waktu** (`SCHEDULE_EXACT_ALARM`) — memulai pengingat

@@ -37,6 +37,7 @@ import com.shuuchuu.app.platform.detector.FocusModeGateDetector
 import com.shuuchuu.app.platform.detector.InstalledApp
 import com.shuuchuu.app.platform.detector.InstalledAppsProvider
 import com.shuuchuu.app.platform.service.PhaseAlarmController
+import com.shuuchuu.app.platform.alarm.PhaseAlarmScheduler
 import com.shuuchuu.app.platform.service.SessionServiceController
 import com.shuuchuu.app.platform.worker.DailyUsageRollupWorker
 import com.shuuchuu.app.platform.worker.UsageRollupCoordinator
@@ -118,6 +119,7 @@ class ShuuchuuViewModel @Inject constructor(
     private val usageRollupCoordinator: UsageRollupCoordinator,
     private val prepareSleepScheduler: PrepareSleepScheduler,
     private val phaseAlarmController: PhaseAlarmController,
+    private val phaseAlarmScheduler: PhaseAlarmScheduler,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
@@ -192,16 +194,25 @@ class ShuuchuuViewModel @Inject constructor(
     private fun handleOutcome(outcome: OrchestratorOutcome) {
         phaseAlarmController.onOutcome(outcome)
         when (outcome) {
-            OrchestratorOutcome.Idle ->
+            OrchestratorOutcome.Idle -> {
+                phaseAlarmScheduler.cancel()
                 _uiState.update { it.copy(active = null) }
+            }
             is OrchestratorOutcome.Running -> {
                 if (outcome.phaseChanged) {
                     haptics.playForMode(outcome.snapshot.state.mode)
                 }
+                // Alarm akhir fase dipasang juga dari UI: akhir
+                // REWARD tidak boleh bergantung service sempat tick.
+                phaseAlarmScheduler.scheduleForSnapshot(
+                    outcome.snapshot,
+                    force = outcome.phaseChanged,
+                )
                 SessionServiceController.start(appContext)
                 _uiState.update { it.copy(active = outcome.snapshot) }
             }
             is OrchestratorOutcome.Finished -> {
+                phaseAlarmScheduler.cancel()
                 SessionServiceController.stop(appContext)
                 val result = outcome.result
                 _uiState.update {

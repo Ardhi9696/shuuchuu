@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.shuuchuu.app.MainActivity
@@ -112,39 +113,133 @@ object ShuuchuuNotifications {
         ShuuchuuMode.PREPARE_SLEEP -> "Prepare Sleep"
     }
 
-    /** Notifikasi persisten foreground service: fase + sisa waktu. */
+    /**
+     * Notifikasi persisten foreground service: fase + timer hidup.
+     * Chronometer sistem menghitung mundur/maju dari anchor fase tanpa
+     * update tiap detik dari aplikasi; teks tetap memuat mm:ss untuk
+     * OEM yang menyembunyikan chronometer. Saat pause flip / menunggu
+     * confirm, chronometer dimatikan agar angka tidak basi/berbohong.
+     *
+     * Android 16/API 36: notifikasi yang sama diminta dipromosikan
+     * menjadi Live Update (status-bar chip) dengan short critical
+     * text sisa waktu. Syarat resmi: BigTextStyle, ongoing, title,
+     * izin POST_PROMOTED_NOTIFICATIONS, bukan group summary/custom
+     * view/colorized, channel bukan IMPORTANCE_MIN.
+     */
     fun foregroundNotification(
         context: Context,
         snapshot: SessionSnapshot?,
+        pausedForFlip: Boolean = false,
     ): Notification {
         val title = snapshot?.let {
             "Shuuchuu · ${modeLabel(it.state.mode)}"
         } ?: "Shuuchuu · Sesi berjalan"
+        val timerText = snapshot?.let {
+            when {
+                it.awaitingFocusDecision -> "00:00"
+                it.overtimeSec > 0 ->
+                    TimerFormat.formatOvertimeSec(it.overtimeSec)
+                else -> TimerFormat.formatRemainingMs(it.remainingMs)
+            }
+        } ?: "--:--"
         val text = snapshot?.let {
             when {
+                it.awaitingRewardGate ->
+                    "Istirahat selesai · matikan Focus Mode OS, " +
+                        "lalu confirm Reward."
                 it.awaitingFocusDecision ->
-                    "Fokus selesai. Pilih overtime atau mulai istirahat."
+                    "Fokus selesai 00:00 · pilih Overtime atau " +
+                        "Istirahat No HP."
                 it.awaitingConfirm ->
-                    "Menunggu confirm untuk pindah sesi."
+                    "${modeLabel(it.state.mode)} selesai · menunggu " +
+                        "confirm ${it.pendingTransitionTo?.let { to ->
+                            PhaseAlarmPolicy.confirmLabel(to)
+                        } ?: "pindah sesi"}."
+                pausedForFlip ->
+                    "Timer pause $timerText · balik HP-nya agar " +
+                        "${modeLabel(it.state.mode)} lanjut · ${it.presetName}"
                 it.overtimeSec > 0 ->
-                    "Overtime ${TimerFormat.formatOvertimeSec(it.overtimeSec)}" +
-                        " · ${it.presetName}"
+                    "Overtime $timerText · ${it.presetName}"
                 else ->
-                    "Sisa ${TimerFormat.formatRemainingMs(it.remainingMs)}" +
-                        " · ${it.presetName}"
+                    "Sisa $timerText · ${it.presetName}"
             }
         } ?: "Timer fokus berjalan"
-        return NotificationCompat.Builder(context, CHANNEL_SESSION)
+        val builder = NotificationCompat.Builder(context, CHANNEL_SESSION)
             .setSmallIcon(R.drawable.ic_stat_shuuchuu)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(mainActivityIntent(context))
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        if (snapshot != null && !pausedForFlip &&
+            !snapshot.awaitingConfirm && !snapshot.awaitingFocusDecision &&
+            !snapshot.awaitingRewardGate
+        ) {
+            // setWhen = akhir fase (countdown) atau awal overtime
+            // (count-up dari akhir FOCUS). Chronometer sistem yang
+            // menggerakkan angka di shade/status chip.
+            builder.setWhen(snapshot.state.phaseEndEpochMs)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(snapshot.overtimeSec == 0L)
+        } else {
+            builder.setShowWhen(false).setUsesChronometer(false)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            builder.setRequestPromotedOngoing(true)
+                .setShortCriticalText(
+                    when {
+                        snapshot?.awaitingConfirm == true ||
+                            snapshot?.awaitingFocusDecision == true -> "Oke"
+                        pausedForFlip -> "Flip"
+                        else -> timerText
+                    },
+                )
+        }
+        return builder.build()
     }
+
+    /** Live Updates resmi hanya Android 16/API 36+. */
+    fun liveUpdatesSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+
+    /**
+     * True bila sistem mengizinkan promosi Live Update untuk aplikasi
+     * ini (izin manifest + toggle user). Di bawah API 36 selalu false.
+     */
+    fun canPostLiveUpdates(context: Context): Boolean {
+        if (!liveUpdatesSupported()) return false
+        return runCatching {
+            context.getSystemService(NotificationManager::class.java)
+                ?.canPostPromotedNotifications() == true
+        }.getOrDefault(false)
+    }
+
+    fun liveUpdatesStatusLabel(context: Context): String = when {
+        !liveUpdatesSupported() ->
+            "Tidak didukung di Android ini (butuh Android 16/API 36); " +
+                "chip status bar memakai pill Dynamic Island overlay."
+        canPostLiveUpdates(context) ->
+            "Aktif: timer sesi diminta tampil sebagai Live Update / " +
+                "chip status bar Android 16."
+        else ->
+            "Android 16 terdeteksi, tetapi Live Updates Shuuchuu " +
+                "belum diizinkan pengguna/sistem."
+    }
+
+    /** Layar toggle Live Updates per aplikasi (API 36+). */
+    fun liveUpdatesSettingsIntent(context: Context): Intent =
+        if (liveUpdatesSupported()) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                .apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
+        } else {
+            appNotificationSettingsIntent(context)
+        }
 
     fun sleepReminderNotification(context: Context, lockStartLabel: String): Notification =
         NotificationCompat.Builder(context, CHANNEL_SLEEP)

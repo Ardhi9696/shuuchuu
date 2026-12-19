@@ -123,6 +123,85 @@ class PhaseAlarmPolicyTest {
     }
 
     @Test
+    fun alarmAkhirFaseSemuaFaseTermasukReward() {
+        val start = 1_000_000L
+        for (mode in listOf(
+            ShuuchuuMode.FOCUS,
+            ShuuchuuMode.OFFLINE_REST,
+            ShuuchuuMode.REWARD,
+            ShuuchuuMode.COOLDOWN,
+            ShuuchuuMode.PREPARE_SLEEP,
+        )) {
+            val end = start + 5 * 60_000L
+            assertEquals(
+                PhaseEndAlarmDecision.Schedule(end),
+                PhaseEndAlarmPolicy.decide(
+                    mode = mode,
+                    phaseStartEpochMs = start,
+                    phaseEndEpochMs = end,
+                    remainingMs = 5 * 60_000L,
+                    overtimeSec = 0L,
+                    awaitingFocusDecision = false,
+                    awaitingConfirm = false,
+                    nowEpochMs = start,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun alarmDiniRetryBukanHilangDanConfirmTidakDijadwalUlang() {
+        val start = 1_000_000L
+        val end = start + 300_000L
+        // Alarm terbangun tepat/sedikit sebelum timer selesai:
+        // retry dekat, bukan menunggu aplikasi dibuka.
+        assertEquals(
+            PhaseEndAlarmDecision.Schedule(end + 750L),
+            PhaseEndAlarmPolicy.decide(
+                ShuuchuuMode.REWARD, start, end,
+                remainingMs = 400L, overtimeSec = 0L,
+                awaitingFocusDecision = false,
+                awaitingConfirm = false,
+                nowEpochMs = end,
+            ),
+        )
+        // Reward menunggu confirm: ringtone sudah jalan, alarm fase
+        // dibatalkan agar tidak menembak berulang.
+        assertEquals(
+            PhaseEndAlarmDecision.Cancel,
+            PhaseEndAlarmPolicy.decide(
+                ShuuchuuMode.REWARD, start, end,
+                remainingMs = 0L, overtimeSec = 0L,
+                awaitingFocusDecision = false,
+                awaitingConfirm = true,
+                nowEpochMs = end + 60_000L,
+            ),
+        )
+        // Mode kunci menunggu confirm tetap punya failsafe BR-09.
+        assertEquals(
+            PhaseEndAlarmDecision.Schedule(start + 30 * 60_000L),
+            PhaseEndAlarmPolicy.decide(
+                ShuuchuuMode.COOLDOWN, start, end,
+                remainingMs = 0L, overtimeSec = 0L,
+                awaitingFocusDecision = false,
+                awaitingConfirm = true,
+                nowEpochMs = end + 60_000L,
+            ),
+        )
+        // FOCUS menunggu pilihan: bangun di cap overtime +30.
+        assertEquals(
+            PhaseEndAlarmDecision.Schedule(end + 30 * 60_000L),
+            PhaseEndAlarmPolicy.decide(
+                ShuuchuuMode.FOCUS, start, end,
+                remainingMs = 0L, overtimeSec = 0L,
+                awaitingFocusDecision = true,
+                awaitingConfirm = false,
+                nowEpochMs = end,
+            ),
+        )
+    }
+
+    @Test
     fun copyAlarmMenyebutFaseBerikutnya() {
         val rest = transition(
             ShuuchuuMode.FOCUS, ShuuchuuMode.OFFLINE_REST,

@@ -91,6 +91,66 @@ object PhaseAlarmPolicy {
     }
 }
 
+/**
+ * Keputusan penjadwalan alarm cadangan akhir fase. Alarm ini adalah
+ * jalur latar yang tidak bergantung tick UI/service: setiap snapshot
+ * sesi aktif menghasilkan satu trigger berikutnya, termasuk REWARD.
+ * Bila alarm terbangun sedikit sebelum timer monotonic menyatakan
+ * fase selesai, trigger berikutnya adalah retry dekat — bukan alarm
+ * yang hilang sampai aplikasi dibuka lagi.
+ */
+sealed interface PhaseEndAlarmDecision {
+    data class Schedule(val triggerEpochMs: Long) : PhaseEndAlarmDecision
+    data object Cancel : PhaseEndAlarmDecision
+}
+
+object PhaseEndAlarmPolicy {
+    const val RETRY_DELAY_MS = 750L
+    const val MAX_OVERTIME_MS = 30L * 60L * 1_000L
+    const val LOCK_HARD_TIMEOUT_MS = 30L * 60L * 1_000L
+
+    fun decide(
+        mode: ShuuchuuMode,
+        phaseStartEpochMs: Long,
+        phaseEndEpochMs: Long,
+        remainingMs: Long,
+        overtimeSec: Long,
+        awaitingFocusDecision: Boolean,
+        awaitingConfirm: Boolean,
+        nowEpochMs: Long,
+    ): PhaseEndAlarmDecision {
+        if (mode == ShuuchuuMode.STANDBY || phaseEndEpochMs <= 0L) {
+            return PhaseEndAlarmDecision.Cancel
+        }
+        val trigger = when {
+            // FOCUS 00:00 menunggu pilihan: overtime tetap terhitung,
+            // jadi bangunkan lagi tepat di cap +30 menit.
+            awaitingFocusDecision || overtimeSec > 0L ->
+                phaseEndEpochMs + MAX_OVERTIME_MS
+            // Confirm sudah berbunyi; mode kunci tetap punya failsafe
+            // BR-09 agar menunggu selamanya tidak mengunci perangkat.
+            awaitingConfirm && mode.isLockMode && phaseStartEpochMs > 0L ->
+                phaseStartEpochMs + LOCK_HARD_TIMEOUT_MS
+            awaitingConfirm -> return PhaseEndAlarmDecision.Cancel
+            mode.isLockMode && phaseStartEpochMs > 0L -> minOf(
+                phaseEndEpochMs,
+                phaseStartEpochMs + LOCK_HARD_TIMEOUT_MS,
+            )
+            else -> phaseEndEpochMs
+        }
+        return PhaseEndAlarmDecision.Schedule(
+            if (trigger <= nowEpochMs || remainingMs <= 0L &&
+                !awaitingFocusDecision && overtimeSec == 0L &&
+                !awaitingConfirm
+            ) {
+                nowEpochMs + RETRY_DELAY_MS
+            } else {
+                trigger
+            },
+        )
+    }
+}
+
 /** Keputusan gerbang Reward terhadap Focus Mode OS. */
 enum class RewardGateDecision {
     /** REWARD mulai sekarang. */

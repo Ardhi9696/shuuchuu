@@ -1043,6 +1043,34 @@ private fun PermissionSection(
                 }
             }) { Text("Kanal Alarm") }
         }
+        // Diagnostik Live Updates resmi Android 16: chip timer status
+        // bar. Di bawah API 36 / toggle mati, pill overlay yang jalan.
+        Text(
+            text = "Live Updates (chip timer status bar): " +
+                com.shuuchuu.app.platform.service.ShuuchuuNotifications
+                    .liveUpdatesStatusLabel(context),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (com.shuuchuu.app.platform.service.ShuuchuuNotifications
+                .liveUpdatesSupported()
+        ) {
+            TextButton(onClick = {
+                runCatching {
+                    context.startActivity(
+                        com.shuuchuu.app.platform.service
+                            .ShuuchuuNotifications
+                            .liveUpdatesSettingsIntent(context),
+                    )
+                }.onFailure { error ->
+                    Log.e(
+                        "RulesTab",
+                        "Buka pengaturan Live Updates gagal",
+                        error,
+                    )
+                }
+            }) { Text("Pengaturan Live Updates") }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

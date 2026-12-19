@@ -170,6 +170,15 @@ class OverlayWindowManager @Inject constructor(
         if (islandToIsland) {
             currentDecision = decision
             decisionFlow.value = decision
+            // Pill sejajar status bar/cutout; expanded turun ke bawah
+            // status bar agar tombol confirm tidak tertutup kamera.
+            composeView?.let { view ->
+                runCatching {
+                    windowManager?.updateViewLayout(view, islandParams(decision))
+                }.onFailure {
+                    Log.w(TAG, "Update layout island gagal", it)
+                }
+            }
             return
         }
         hide()
@@ -208,7 +217,7 @@ class OverlayWindowManager @Inject constructor(
                         liveDecision == OverlayDecision.SHOW_ISLAND_EXPANDED
                     Box(
                         if (island) {
-                            Modifier.fillMaxSize()
+                            Modifier.wrapContentHeight()
                         } else {
                             Modifier.fillMaxSize().imePadding()
                         },
@@ -263,45 +272,33 @@ class OverlayWindowManager @Inject constructor(
         }
         val island = decision == OverlayDecision.SHOW_ISLAND_PILL ||
             decision == OverlayDecision.SHOW_ISLAND_EXPANDED
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            if (island) {
-                WindowManager.LayoutParams.WRAP_CONTENT
-            } else {
-                WindowManager.LayoutParams.MATCH_PARENT
-            },
-            type,
-            if (island) {
-                // Island bisa diketuk tapi tidak mencuri fokus/keyboard
-                // dan sentuhan di luar pill diteruskan ke aplikasi lain.
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            } else {
+        val params = if (island) {
+            islandParams(decision)
+        } else {
+            WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                type,
                 // Tanpa FLAG_KEEP_SCREEN_ON (hemat daya, Dok. 04) dan
                 // tanpa FLAG_NOT_FOCUSABLE supaya keyboard kode
                 // darurat bisa naik.
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            },
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            if (island) {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                // Di bawah status bar/cutout umum; pill tidak menutupi
-                // jam permanen karena berada di tengah atas.
-                y = (40 * context.resources.displayMetrics.density).toInt()
-            }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                // API 26-29 belum punya IME insets yang andal untuk
-                // window overlay; adjust-resize lama dipertahankan
-                // hanya di sana. API 30+ memakai imePadding() di atas.
-                @Suppress("DEPRECATION")
-                softInputMode =
-                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    @Suppress("DEPRECATION")
+                    softInputMode =
+                        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                }
             }
         }
         runCatching {
             manager.addView(view, params)
+            Log.i(
+                TAG,
+                "Overlay tampil decision=$decision y=${params.y} " +
+                    "w=${params.width} h=${params.height}",
+            )
             overlayOwners.resume()
             composeView = view
             owners = overlayOwners
@@ -314,6 +311,76 @@ class OverlayWindowManager @Inject constructor(
             owners = null
             currentDecision = OverlayDecision.HIDE
             decisionFlow.value = OverlayDecision.HIDE
+        }
+    }
+
+    /**
+     * Parameter island: pill ringkas sejajar status bar/cutout kamera
+     * (gravity top-center, layout no limits + cutout always), kartu
+     * expanded di bawah status bar. Lebar wrap-content agar sentuhan
+     * di samping pill diteruskan ke aplikasi lain.
+     */
+    private fun islandParams(
+        decision: OverlayDecision,
+    ): WindowManager.LayoutParams {
+        val density = context.resources.displayMetrics.density
+        val statusBarPx = statusBarHeightPx()
+        val expanded = decision == OverlayDecision.SHOW_ISLAND_EXPANDED
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        return WindowManager.LayoutParams(
+            if (expanded) {
+                minOf(
+                    (360 * density).toInt(),
+                    context.resources.displayMetrics.widthPixels -
+                        (32 * density).toInt(),
+                )
+            } else {
+                WindowManager.LayoutParams.WRAP_CONTENT
+            },
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = if (expanded) {
+                statusBarPx + (8 * density).toInt()
+            } else {
+                // Pill ±30dp: tengahkan di status bar/cutout, jangan
+                // turun 40dp seperti banner biasa.
+                ((statusBarPx - 30 * density) / 2).toInt()
+                    .coerceAtLeast(0)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams
+                        .LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams
+                        .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+    }
+
+    private fun statusBarHeightPx(): Int {
+        val id = context.resources.getIdentifier(
+            "status_bar_height",
+            "dimen",
+            "android",
+        )
+        return if (id > 0) {
+            context.resources.getDimensionPixelSize(id)
+        } else {
+            (24 * context.resources.displayMetrics.density).toInt()
         }
     }
 
@@ -391,13 +458,10 @@ private fun DynamicIslandContent(
         snapshot.awaitingConfirm || snapshot.awaitingFocusDecision -> "00:00"
         else -> TimerFormat.formatRemainingMs(snapshot.remainingMs)
     }
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    Box(contentAlignment = Alignment.TopCenter) {
         Surface(
             modifier = Modifier
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = if (expanded) 16.dp else 0.dp)
                 .animateContentSize(
                     animationSpec = spring(
                         dampingRatio = 0.72f,
@@ -419,8 +483,8 @@ private fun DynamicIslandContent(
             if (!expanded) {
                 Row(
                     modifier = Modifier.padding(
-                        horizontal = 16.dp,
-                        vertical = 9.dp,
+                        horizontal = 12.dp,
+                        vertical = 6.dp,
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -430,12 +494,7 @@ private fun DynamicIslandContent(
                             .clip(CircleShape)
                             .background(dot),
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = phaseLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(7.dp))
                     Text(
                         text = timeText,
                         style = MaterialTheme.typography.labelLarge.copy(
