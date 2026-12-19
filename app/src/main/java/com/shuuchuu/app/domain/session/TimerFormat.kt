@@ -47,9 +47,6 @@ object TimerFormat {
     fun formatRemainingMinutes(remainingMs: Long): String =
         "${ceilRemainingMinutes(remainingMs)} mnt"
 
-    /** Short critical text capsule Live Updates, sinkron menit ceil. */
-    fun formatShortRemainingMinutes(remainingMs: Long): String =
-        "${ceilRemainingMinutes(remainingMs)}m"
 }
 
 /**

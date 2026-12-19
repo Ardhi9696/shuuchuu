@@ -15,8 +15,9 @@ import androidx.core.app.NotificationCompat
 import com.shuuchuu.app.MainActivity
 import com.shuuchuu.app.R
 import com.shuuchuu.app.domain.model.ShuuchuuMode
-import com.shuuchuu.app.domain.session.SessionSnapshot
+import com.shuuchuu.app.domain.session.NotificationTimerPolicy
 import com.shuuchuu.app.domain.session.PhaseAlarmPolicy
+import com.shuuchuu.app.domain.session.SessionSnapshot
 import com.shuuchuu.app.domain.session.TimerFormat
 import com.shuuchuu.app.platform.receiver.PhaseTransitionReceiver
 
@@ -144,8 +145,11 @@ object ShuuchuuNotifications {
      * confirm, chronometer dimatikan agar angka tidak basi/berbohong.
      *
      * Android 16/API 36: notifikasi yang sama diminta dipromosikan
-     * menjadi Live Update (status-bar chip) dengan short critical
-     * text sisa waktu. Syarat resmi: BigTextStyle, ongoing, title,
+     * menjadi Live Update (status-bar chip/capsule). Timer berjalan
+     * memakai chronometer countdown resmi agar chip mm:ss realtime
+     * dihitung OS; short critical text hanya untuk keadaan
+     * berhenti (Flip/Oke/Focus) karena ia menimpa chronometer.
+     * Syarat resmi: BigTextStyle, ongoing, title,
      * izin POST_PROMOTED_NOTIFICATIONS, bukan group summary/custom
      * view/colorized, channel bukan IMPORTANCE_MIN.
      */
@@ -199,17 +203,28 @@ object ShuuchuuNotifications {
             .setContentIntent(mainActivityIntent(context))
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        if (snapshot != null && !pausedForFlip &&
-            !snapshot.awaitingConfirm && !snapshot.awaitingFocusDecision &&
-            !snapshot.awaitingRewardGate
-        ) {
+        // Live Updates resmi: chip memakai setShortCriticalText ATAU
+        // setWhen; chronometer countdown ditampilkan sebagai timer
+        // chip. Short text statis "10m" menimpa chronometer (bug
+        // capsule tidak realtime), jadi selama timer berjalan short
+        // text tidak dipasang dan OS menghitung mm:ss dari anchor
+        // akhir fase tanpa notify tiap detik (anti-flicker 1.0.6).
+        val display = snapshot?.let {
+            NotificationTimerPolicy.decide(
+                awaitingConfirm = it.awaitingConfirm,
+                awaitingFocusDecision = it.awaitingFocusDecision,
+                awaitingRewardGate = it.awaitingRewardGate,
+                pausedForFlip = pausedForFlip,
+                overtime = it.overtimeSec > 0,
+            )
+        }
+        if (snapshot != null && display?.useChronometer == true) {
             // setWhen = akhir fase (countdown) atau awal overtime
-            // (count-up dari akhir FOCUS). Chronometer sistem yang
-            // menggerakkan angka di shade/status chip.
+            // (count-up dari akhir FOCUS).
             builder.setWhen(snapshot.state.phaseEndEpochMs)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
-                .setChronometerCountDown(snapshot.overtimeSec == 0L)
+                .setChronometerCountDown(display.countDown)
         } else {
             builder.setShowWhen(false).setUsesChronometer(false)
         }
@@ -217,20 +232,12 @@ object ShuuchuuNotifications {
             // Promoted Live Updates di ROM OEM bisa berperilaku beda;
             // kegagalan setter tidak boleh menjatuhkan notifikasi sesi.
             runCatching {
-            builder.setRequestPromotedOngoing(true)
-                .setShortCriticalText(
-                    when {
-                        snapshot?.awaitingConfirm == true ||
-                            snapshot?.awaitingFocusDecision == true -> "Oke"
-                        pausedForFlip -> "Flip"
-                        snapshot != null && snapshot.overtimeSec > 0 -> timerText
-                        snapshot != null ->
-                            TimerFormat.formatShortRemainingMinutes(
-                                snapshot.remainingMs,
-                            )
-                        else -> timerText
-                    },
-                )
+                builder.setRequestPromotedOngoing(true)
+                // Hanya keadaan berhenti yang memakai short text;
+                // timer berjalan membiarkan chronometer chip bicara.
+                display?.shortCriticalText?.let {
+                    builder.setShortCriticalText(it)
+                }
             }.onFailure {
                 Log.w("ShuuchuuNotifications", "Promoted notification gagal", it)
             }

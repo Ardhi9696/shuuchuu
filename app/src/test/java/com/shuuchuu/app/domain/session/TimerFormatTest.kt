@@ -34,9 +34,7 @@ class TimerFormatTest {
         // Bug POCO 1.0.7: pill 09:22, notifikasi "Sisa 10:00".
         assertEquals(10L, TimerFormat.ceilRemainingMinutes(562_000L))
         assertEquals("10 mnt", TimerFormat.formatRemainingMinutes(562_000L))
-        assertEquals("10m", TimerFormat.formatShortRemainingMinutes(562_000L))
         assertEquals("9 mnt", TimerFormat.formatRemainingMinutes(540_000L))
-        assertEquals("9m", TimerFormat.formatShortRemainingMinutes(539_000L))
         assertEquals("0 mnt", TimerFormat.formatRemainingMinutes(0L))
     }
 
