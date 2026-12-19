@@ -186,6 +186,7 @@ class SessionOrchestratorTest {
         outcome = orchestrator.finishEarly()
         clock.advanceBy(5 * 60_000L)
         outcome = orchestrator.tick()
+        outcome = orchestrator.confirmTransition()
         clock.advanceBy(10 * 60_000L)
         val waitingCooldown = orchestrator.tick() as OrchestratorOutcome.Running
         assertTrue(waitingCooldown.snapshot.awaitingConfirm)
