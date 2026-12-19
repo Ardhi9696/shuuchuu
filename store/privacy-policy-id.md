@@ -31,6 +31,10 @@ berikut **hanya di penyimpanan internal aplikasi di perangkat Anda**:
 - Aturan per aplikasi yang Anda pilih sendiri (diblokir / notifikasi
   ditahan / pengecualian).
 - Preset durasi, jadwal persiapan tidur, tema, dan preferensi lain.
+- Log crash terakhir (waktu, versi aplikasi, dan stack trace teknis)
+  bila aplikasi mengalami kerusakan, disimpan hanya di perangkat agar
+  Anda dapat menyalin/membagikannya sendiri dari menu Status Izin.
+  Log ini tidak dikirim otomatis ke mana pun.
 - Jumlah (angka) notifikasi yang ditahan selama sesi. Isi notifikasi
   tidak pernah dibaca atau disimpan (lihat di bawah).
 - Profil akun lokal opsional yang Anda buat sendiri di menu

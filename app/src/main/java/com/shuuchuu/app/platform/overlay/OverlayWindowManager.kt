@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
@@ -95,8 +97,13 @@ private class OverlayOwners : LifecycleOwner, ViewModelStoreOwner,
     }
 
     fun destroy() {
-        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
-        viewModelStore.clear()
+        // LifecycleRegistry wajib main thread; kegagalan disposal tidak
+        // boleh membunuh proses (crash POCO 1.0.6).
+        runCatching {
+            lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+        }.onFailure { Log.w("OverlayOwners", "Destroy lifecycle gagal", it) }
+        runCatching { viewModelStore.clear() }
+            .onFailure { Log.w("OverlayOwners", "Clear ViewModelStore gagal", it) }
     }
 }
 
@@ -155,15 +162,39 @@ class OverlayWindowManager @Inject constructor(
 
     val isShowing: Boolean get() = composeView != null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * Semua operasi WindowManager/ComposeView/Lifecycle WAJIB main
+     * thread. Service men-tick dari Dispatchers.Default; memanggil
+     * addView/removeView/LifecycleRegistry dari sana adalah kandidat
+     * crash terkuat 1.0.6 (pill tampil, lalu proses mati). Panggilan
+     * dari thread lain diteruskan ke main, bukan dieksekusi langsung.
+     */
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runCatching(block).onFailure { error ->
+                SessionDiagnostics.islandResult =
+                    "gagal: ${error.javaClass.simpleName}: ${error.message}"
+                SessionDiagnostics.touch()
+                Log.e(TAG, "Operasi overlay gagal (degradasi)", error)
+            }
+        } else {
+            mainHandler.post { onMain(block) }
+        }
+    }
+
     /** Terapkan keputusan overlay; aman dipanggil berulang tiap poll. */
-    fun apply(decision: OverlayDecision) {
+    fun apply(decision: OverlayDecision) = onMain { applyOnMain(decision) }
+
+    private fun applyOnMain(decision: OverlayDecision) {
         if (decision == OverlayDecision.HIDE) {
-            hide("keputusan HIDE")
+            hideOnMain("keputusan HIDE")
             return
         }
         if (!permissionChecker.canDrawOverlays()) {
             // Izin dicabut/belum diberikan: degradasi ke in-app saja.
-            hide("izin overlay tidak ada")
+            hideOnMain("izin overlay tidak ada")
             return
         }
         if (composeView != null && currentDecision == decision &&
@@ -174,7 +205,7 @@ class OverlayWindowManager @Inject constructor(
         if (composeView != null && currentDecision == decision) {
             // Window dilepas sistem/OEM diam-diam: pasang ulang.
             Log.w(TAG, "Overlay terlepas dari window; memasang ulang")
-            hide("window dilepas sistem/OEM")
+            hideOnMain("window dilepas sistem/OEM")
         }
         val islandToIsland = composeView != null &&
             currentDecision.isIsland && decision.isIsland
@@ -192,11 +223,13 @@ class OverlayWindowManager @Inject constructor(
             }
             return
         }
-        hide("ganti keputusan ke $decision")
+        hideOnMain("ganti keputusan ke $decision")
         show(decision)
     }
 
-    fun hide(reason: String = "diminta") {
+    fun hide(reason: String = "diminta") = onMain { hideOnMain(reason) }
+
+    private fun hideOnMain(reason: String) {
         val view = composeView ?: return
         SessionDiagnostics.islandRemovals++
         SessionDiagnostics.lastIslandRemovalReason = reason

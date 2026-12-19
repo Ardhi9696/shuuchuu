@@ -1067,6 +1067,62 @@ private fun PermissionSection(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // Crash terakhir (log lokal, tidak dikirim otomatis):
+        // user bisa menyalin/membagikan stack trace untuk diagnosis.
+        val lastCrash = remember {
+            com.shuuchuu.app.platform.service.CrashLog.read(context)
+        }
+        Text(
+            text = if (lastCrash == null) {
+                "Crash terakhir: tidak ada tercatat."
+            } else {
+                "Crash terakhir (tersimpan lokal di HP ini, " +
+                    "tidak dikirim otomatis):\n" +
+                    lastCrash.lineSequence().take(12).joinToString("\n")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (lastCrash != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    runCatching {
+                        val clipboard = context.getSystemService(
+                            android.content.ClipboardManager::class.java,
+                        )
+                        clipboard?.setPrimaryClip(
+                            android.content.ClipData.newPlainText(
+                                "Shuuchuu crash",
+                                lastCrash,
+                            ),
+                        )
+                    }.onFailure { error ->
+                        Log.e("RulesTab", "Salin log crash gagal", error)
+                    }
+                }) { Text("Salin Crash") }
+                TextButton(onClick = {
+                    runCatching {
+                        val send = android.content.Intent(
+                            android.content.Intent.ACTION_SEND,
+                        ).apply {
+                            type = "text/plain"
+                            putExtra(
+                                android.content.Intent.EXTRA_TEXT,
+                                lastCrash,
+                            )
+                        }
+                        context.startActivity(
+                            android.content.Intent.createChooser(
+                                send,
+                                "Bagikan log crash Shuuchuu",
+                            ),
+                        )
+                    }.onFailure { error ->
+                        Log.e("RulesTab", "Bagikan log crash gagal", error)
+                    }
+                }) { Text("Bagikan Crash") }
+            }
+        }
         if (com.shuuchuu.app.platform.service.ShuuchuuNotifications
                 .liveUpdatesSupported()
         ) {

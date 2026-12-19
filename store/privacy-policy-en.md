@@ -30,6 +30,10 @@ following **only in the app's internal storage on your device**:
   exception).
 - Duration presets, bedtime-preparation schedule, theme, and other
   preferences.
+- The most recent crash log (time, app version, and technical stack
+  trace) if the app crashes, stored only on the device so you can
+  copy/share it yourself from the Permission Status menu. This log is
+  never sent automatically anywhere.
 - A numeric count of notifications held during a session. Notification
   content is never read or stored (see below).
 - An optional local account profile you create yourself under

@@ -10,6 +10,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.shuuchuu.app.MainActivity
 import com.shuuchuu.app.R
@@ -40,6 +41,11 @@ object ShuuchuuNotifications {
     const val ID_PHASE_ALARM = 1006
 
     fun ensureChannels(context: Context) {
+        runCatching { ensureChannelsUnsafe(context) }
+            .onFailure { Log.e("ShuuchuuNotifications", "ensureChannels gagal", it) }
+    }
+
+    private fun ensureChannelsUnsafe(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
             ?: return
         // Bersihkan kanal lama agar pengaturan hanya menyisakan satu
@@ -207,6 +213,9 @@ object ShuuchuuNotifications {
             builder.setShowWhen(false).setUsesChronometer(false)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            // Promoted Live Updates di ROM OEM bisa berperilaku beda;
+            // kegagalan setter tidak boleh menjatuhkan notifikasi sesi.
+            runCatching {
             builder.setRequestPromotedOngoing(true)
                 .setShortCriticalText(
                     when {
@@ -216,6 +225,9 @@ object ShuuchuuNotifications {
                         else -> timerText
                     },
                 )
+            }.onFailure {
+                Log.w("ShuuchuuNotifications", "Promoted notification gagal", it)
+            }
         }
         return builder.build()
     }
@@ -408,12 +420,16 @@ object ShuuchuuNotifications {
         }
 
     fun notify(context: Context, id: Int, notification: Notification) {
-        ensureChannels(context)
-        context.getSystemService(NotificationManager::class.java)
-            ?.notify(id, notification)
+        runCatching {
+            ensureChannels(context)
+            context.getSystemService(NotificationManager::class.java)
+                ?.notify(id, notification)
+        }.onFailure { Log.e("ShuuchuuNotifications", "notify gagal", it) }
     }
 
     fun cancel(context: Context, id: Int) {
-        context.getSystemService(NotificationManager::class.java)?.cancel(id)
+        runCatching {
+            context.getSystemService(NotificationManager::class.java)?.cancel(id)
+        }.onFailure { Log.w("ShuuchuuNotifications", "cancel gagal", it) }
     }
 }

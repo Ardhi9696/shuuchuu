@@ -51,6 +51,11 @@ class PhaseAlarmController @Inject constructor(
     /** Evaluasi outcome orkestrator; aman dipanggil tiap tick. */
     @Synchronized
     fun onOutcome(outcome: OrchestratorOutcome) {
+        runCatching { onOutcomeUnsafe(outcome) }
+            .onFailure { Log.e(TAG, "Alarm transisi gagal (degradasi)", it) }
+    }
+
+    private fun onOutcomeUnsafe(outcome: OrchestratorOutcome) {
         when (outcome) {
             OrchestratorOutcome.Idle -> stopAlarm()
             is OrchestratorOutcome.Running -> {
@@ -87,7 +92,8 @@ class PhaseAlarmController @Inject constructor(
     /** Berhentikan bunyi + hapus notifikasi alarm (user sudah merespons). */
     @Synchronized
     fun stopAlarm() {
-        stopSound()
+        runCatching { stopSound() }
+            .onFailure { Log.w(TAG, "Stop alarm gagal", it) }
         ShuuchuuNotifications.cancel(context, ShuuchuuNotifications.ID_PHASE_ALARM)
     }
 

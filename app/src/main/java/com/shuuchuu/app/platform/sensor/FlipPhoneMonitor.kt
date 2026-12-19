@@ -55,6 +55,11 @@ class FlipPhoneMonitor @Inject constructor(
         tracker.remainingGraceMs(SystemClock.elapsedRealtime())
 
     fun start() {
+        runCatching { startUnsafe() }
+            .onFailure { Log.e(TAG, "Start sensor flip gagal (degradasi)", it) }
+    }
+
+    private fun startUnsafe() {
         if (isRunning) return
         val manager = context.getSystemService(SensorManager::class.java)
         if (manager == null) {
@@ -98,7 +103,8 @@ class FlipPhoneMonitor @Inject constructor(
 
     fun stop() {
         if (!isRunning) return
-        sensorManager?.unregisterListener(this)
+        runCatching { sensorManager?.unregisterListener(this) }
+            .onFailure { Log.w(TAG, "Unregister sensor gagal", it) }
         sensorManager = null
         proximitySensor = null
         isProximityNear = null
@@ -112,7 +118,18 @@ class FlipPhoneMonitor @Inject constructor(
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        runCatching { onSensorChangedUnsafe(event) }
+            .onFailure { Log.w(TAG, "Sampel sensor gagal", it) }
+    }
+
+    private fun onSensorChangedUnsafe(event: SensorEvent) {
+        if (event.values.size < 3 &&
+            event.sensor.type != Sensor.TYPE_PROXIMITY
+        ) {
+            return
+        }
         if (event.sensor.type == Sensor.TYPE_PROXIMITY) {
+            if (event.values.isEmpty()) return
             isProximityNear = event.values[0] < event.sensor.maximumRange
             return
         }
@@ -134,7 +151,8 @@ class FlipPhoneMonitor @Inject constructor(
         isFaceDown = faceDown
         val flipEvent = tracker.onSample(faceDown, SystemClock.elapsedRealtime())
         if (flipEvent != FlipEvent.NONE) {
-            onFlipEvent?.invoke(flipEvent)
+            runCatching { onFlipEvent?.invoke(flipEvent) }
+                .onFailure { Log.e(TAG, "Callback flip gagal", it) }
         }
     }
 

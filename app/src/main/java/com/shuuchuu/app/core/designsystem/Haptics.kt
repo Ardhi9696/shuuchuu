@@ -69,8 +69,8 @@ class ShuuchuuHaptics(context: Context) {
             device.vibrate(
                 VibrationEffect.createWaveform(pattern.timingsMs, pattern.amplitudes, -1),
             )
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Izin VIBRATE ditolak saat memutar pola ${pattern.name}", e)
+        } catch (e: Exception) {
+            Log.w(TAG, "Getar pola ${pattern.name} gagal (degradasi)", e)
         }
     }
 
@@ -78,7 +78,7 @@ class ShuuchuuHaptics(context: Context) {
         ShuuchuuHapticPattern.forMode(mode)?.let(::play)
     }
 
-    private fun resolveVibrator(context: Context): Vibrator? =
+    private fun resolveVibrator(context: Context): Vibrator? = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val manager = context.getSystemService(VibratorManager::class.java)
             manager?.defaultVibrator
@@ -86,6 +86,7 @@ class ShuuchuuHaptics(context: Context) {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
+    }.onFailure { Log.w(TAG, "Resolve vibrator gagal", it) }.getOrNull()
 
     private companion object {
         const val TAG = "ShuuchuuHaptics"

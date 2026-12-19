@@ -104,6 +104,11 @@ class ShuuchuuMonitorService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            runCatching { handleScreenIntent(intent) }
+                .onFailure { Log.e(TAG, "Receiver layar gagal", it) }
+        }
+
+        private fun handleScreenIntent(intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenOn = false
@@ -216,9 +221,12 @@ class ShuuchuuMonitorService : Service() {
     }
 
     private fun startForegroundWithNotification(snapshot: SessionSnapshot?) {
-        val notification =
-            ShuuchuuNotifications.foregroundNotification(this, snapshot)
+        // Builder notifikasi (termasuk promoted Live Updates API 36)
+        // di dalam runCatching: kegagalannya tidak boleh membunuh
+        // proses sebelum startForeground sempat dipanggil.
         runCatching {
+            val notification =
+                ShuuchuuNotifications.foregroundNotification(this, snapshot)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     ShuuchuuNotifications.ID_FOREGROUND,
@@ -246,7 +254,8 @@ class ShuuchuuMonitorService : Service() {
     private suspend fun runLoop() {
         // Seed whitelist sistem ke app_rules sekali per service hidup,
         // supaya aturan selalu-allowed tercatat jujur di database.
-        seedSystemWhitelist()
+        runCatching { seedSystemWhitelist() }
+            .onFailure { Log.e(TAG, "Seed whitelist gagal", it) }
         while (true) {
             val prefs = runCatching { preferencesStore.preferences.first() }
                 .onFailure { Log.e(TAG, "Membaca preferensi di service gagal", it) }
@@ -268,7 +277,15 @@ class ShuuchuuMonitorService : Service() {
                 shutdown(currentPrefs)
                 return
             }
-            reconcileOsFeatures(currentPrefs)
+            // Satu exception OS-feature (overlay/sensor/detektor)
+            // tidak boleh membunuh loop/proses: degradasi + log.
+            runCatching { reconcileOsFeatures(currentPrefs) }
+                .onFailure {
+                    SessionDiagnostics.islandResult =
+                        "reconcile gagal: ${it.javaClass.simpleName}"
+                    SessionDiagnostics.touch()
+                    Log.e(TAG, "Rekonsiliasi fitur OS gagal (degradasi)", it)
+                }
             // Polling 300 ms khusus mode kunci layar menyala (overlay
             // responsif); mode lain 600 ms demi baterai.
             delay(

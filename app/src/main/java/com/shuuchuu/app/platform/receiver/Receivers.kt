@@ -212,8 +212,10 @@ class PhaseAlarmReceiver : BroadcastReceiver() {
                         }
                     }
                     .onFailure { Log.e(TAG, "Tick alarm fase gagal", it) }
-                val prefs = preferencesStore.preferences.first()
-                if (prefs.activeMode != ShuuchuuMode.STANDBY) {
+                val prefs = runCatching { preferencesStore.preferences.first() }
+                    .onFailure { Log.e(TAG, "Baca preferensi alarm gagal", it) }
+                    .getOrNull()
+                if (prefs != null && prefs.activeMode != ShuuchuuMode.STANDBY) {
                     SessionServiceController.start(context)
                 }
             } finally {
@@ -325,14 +327,18 @@ class PhaseTransitionReceiver : BroadcastReceiver() {
                 // benar-benar selesai; gerbang Reward yang masih
                 // tertutup tetap berbunyi/menunggu.
                 outcome?.let {
-                    phaseAlarmController.onOutcome(it)
-                    when (it) {
-                        is OrchestratorOutcome.Running ->
-                            phaseAlarmScheduler.scheduleForSnapshot(
-                                it.snapshot,
-                                force = true,
-                            )
-                        else -> phaseAlarmScheduler.cancel()
+                    runCatching {
+                        phaseAlarmController.onOutcome(it)
+                        when (it) {
+                            is OrchestratorOutcome.Running ->
+                                phaseAlarmScheduler.scheduleForSnapshot(
+                                    it.snapshot,
+                                    force = true,
+                                )
+                            else -> phaseAlarmScheduler.cancel()
+                        }
+                    }.onFailure { e ->
+                        Log.e(TAG, "Alarm/jadwal pasca-aksi gagal", e)
                     }
                 }
                 val prefs = runCatching { orchestrator.currentPreferences() }

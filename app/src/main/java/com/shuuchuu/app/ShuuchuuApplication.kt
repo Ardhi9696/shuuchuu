@@ -6,6 +6,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.shuuchuu.app.data.prefs.SessionPreferencesDataStore
 import com.shuuchuu.app.platform.alarm.PrepareSleepScheduler
+import com.shuuchuu.app.platform.service.CrashLog
 import com.shuuchuu.app.platform.service.ShuuchuuNotifications
 import com.shuuchuu.app.platform.worker.DailyUsageRollupWorker
 import dagger.hilt.android.HiltAndroidApp
@@ -41,6 +42,9 @@ class ShuuchuuApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // Catat stack trace crash terakhir ke file lokal (tidak
+        // dikirim otomatis) agar bisa dibaca di Status Izin.
+        CrashLog.install(this)
         // Cold start (M5): onCreate hanya kanal notifikasi (murah).
         // Enqueue WorkManager + baca DataStore + jadwal ulang alarm
         // berjalan di latar belakang agar tidak menahan frame pertama.

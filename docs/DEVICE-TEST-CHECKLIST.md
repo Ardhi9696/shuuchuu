@@ -78,3 +78,5 @@ Jangan menelepon nomor darurat sungguhan untuk D-17.
 | D-55 | Kanal bersih | Pengaturan > Aplikasi > Shuuchuu > Notifikasi | Hanya satu "Alarm transisi fase" dan satu "Sesi fokus berjalan" |
 | D-56 | Anti-flicker pill+notif | Mulai belajar, minimize/Home, amati pill + ikon/chip notifikasi status bar selama 1 menit penuh tanpa menyentuh HP | Pill dan notifikasi diam stabil (tidak muncul-hilang berkala); angka pill berkurang tiap detik, chronometer notifikasi bergerak |
 | D-57 | Diagnostik stabilitas | Setelah D-56: Aturan > Status Izin, baca baris diagnostik | Island dipasang 1x, dilepas 0x selama minimize; notifikasi diposting hanya beberapa kali (bukan tiap detik) |
+| D-58 | Crash latar 1.0.6 | Install 1.0.7, mulai belajar, minimize ke launcher 2 menit, buka aplikasi lain | Tidak ada dialog "keeps stopping"; pill + notifikasi stabil; UI normal |
+| D-59 | Crash terakhir | Bila dialog crash muncul lagi: buka Shuuchuu > Aturan > Status Izin > "Crash terakhir" > Salin/Bagikan Crash, kirim teksnya | Stack trace lokal terbaca (waktu, versi, thread, exception); tidak perlu View summary sistem |
