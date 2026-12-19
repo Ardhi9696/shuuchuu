@@ -74,6 +74,12 @@ class ShuuchuuHaptics(context: Context) {
         }
     }
 
+    /** Matikan getar yang sedang berjalan (Emergency Exit dibuka). */
+    fun cancel() {
+        runCatching { vibrator?.cancel() }
+            .onFailure { Log.w(TAG, "Cancel getar gagal", it) }
+    }
+
     fun playForMode(mode: ShuuchuuMode) {
         ShuuchuuHapticPattern.forMode(mode)?.let(::play)
     }

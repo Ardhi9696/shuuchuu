@@ -34,6 +34,7 @@ class OsDecisionsTest {
         dynamicIslandEnabled: Boolean = true,
         rewardGateWaiting: Boolean = false,
         ownActivityForeground: Boolean = pkg == own,
+        promotedLiveUpdateActive: Boolean = false,
     ) = OverlayPolicy.decide(
         mode = mode,
         foregroundPackage = pkg,
@@ -46,12 +47,39 @@ class OsDecisionsTest {
         awaitingDecision = awaitingDecision,
         dynamicIslandEnabled = dynamicIslandEnabled,
         ownActivityForeground = ownActivityForeground,
+        promotedLiveUpdateActive = promotedLiveUpdateActive,
     )
 
     @Test
     fun `TC-PM standby dan reward tidak pernah overlay`() {
         assertEquals(OverlayDecision.HIDE, overlay(ShuuchuuMode.STANDBY, "com.social.app"))
         assertEquals(OverlayDecision.SHOW_ISLAND_PILL, overlay(ShuuchuuMode.REWARD, "com.social.app"))
+    }
+
+    @Test
+    fun `live updates aktif menyembunyikan pill tapi expanded tetap tampil`() {
+        assertEquals(
+            OverlayDecision.HIDE,
+            overlay(
+                ShuuchuuMode.FOCUS, "com.chat.app",
+                promotedLiveUpdateActive = true,
+            ),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_EXPANDED,
+            overlay(
+                ShuuchuuMode.FOCUS, "com.chat.app",
+                awaitingDecision = true,
+                promotedLiveUpdateActive = true,
+            ),
+        )
+        assertEquals(
+            OverlayDecision.SHOW_ISLAND_PILL,
+            overlay(
+                ShuuchuuMode.FOCUS, "com.chat.app",
+                promotedLiveUpdateActive = false,
+            ),
+        )
     }
 
     @Test

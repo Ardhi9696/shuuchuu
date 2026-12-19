@@ -30,6 +30,17 @@ class TimerFormatTest {
     }
 
     @Test
+    fun teksNotifikasiMenitCeilTidakBasi() {
+        // Bug POCO 1.0.7: pill 09:22, notifikasi "Sisa 10:00".
+        assertEquals(10L, TimerFormat.ceilRemainingMinutes(562_000L))
+        assertEquals("10 mnt", TimerFormat.formatRemainingMinutes(562_000L))
+        assertEquals("10m", TimerFormat.formatShortRemainingMinutes(562_000L))
+        assertEquals("9 mnt", TimerFormat.formatRemainingMinutes(540_000L))
+        assertEquals("9m", TimerFormat.formatShortRemainingMinutes(539_000L))
+        assertEquals("0 mnt", TimerFormat.formatRemainingMinutes(0L))
+    }
+
+    @Test
     fun kodeDaruratGrupDanStatusBenar() {
         val code = "8K9P2XM4V7WQL2N9ZBTR5E3CY8U1IOP4M6AS"
         assertEquals(36, code.length)

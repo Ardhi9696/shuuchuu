@@ -112,6 +112,7 @@ object OverlayPolicy {
         awaitingDecision: Boolean = false,
         dynamicIslandEnabled: Boolean = true,
         ownActivityForeground: Boolean = false,
+        promotedLiveUpdateActive: Boolean = false,
     ): OverlayDecision {
         if (callActive) return OverlayDecision.HIDE
         // Gerbang Reward: user wajib bisa membuka Focus Mode OS /
@@ -138,7 +139,11 @@ object OverlayPolicy {
                 OverlayDecision.SHOW_ISLAND_EXPANDED
             }
         }
-        if (dynamicIslandEnabled && !mode.isLockMode &&
+        // Anti-dobel 1.0.8: capsule Live Updates/HyperIsland OS
+        // sudah menjadi indikator timer; pill overlay persisten
+        // disembunyikan. Kartu expanded confirm di atas tetap tampil.
+        if (dynamicIslandEnabled && !promotedLiveUpdateActive &&
+            !mode.isLockMode &&
             mode != ShuuchuuMode.STANDBY && !ownActivityForeground &&
             pkg !in absoluteWhitelist &&
             rules[pkg]?.alwaysAllowed != true &&

@@ -183,5 +183,33 @@ class FlipAndSleepTest {
             RequiredFlipDecision.QUIET,
             decide(false, 0L, 99_000L, mode = ShuuchuuMode.FOCUS),
         )
+        // Emergency Exit terbuka: timer tetap pause, getar mati total
+        // walau grace lama lewat; dialog tutup -> getar normal lagi.
+        assertEquals(
+            RequiredFlipDecision.PAUSED_GRACE,
+            RequiredFlipPolicy.decide(
+                enabled = true,
+                mode = ShuuchuuMode.OFFLINE_REST,
+                faceDown = false,
+                liftedSinceMs = 0L,
+                nowMs = 99_000L,
+                callActive = false,
+                hasFlippedThisPhase = false,
+                emergencyExitOpen = true,
+            ),
+        )
+        assertEquals(
+            RequiredFlipDecision.PAUSED_BUZZ,
+            RequiredFlipPolicy.decide(
+                enabled = true,
+                mode = ShuuchuuMode.OFFLINE_REST,
+                faceDown = false,
+                liftedSinceMs = 0L,
+                nowMs = 99_000L,
+                callActive = false,
+                hasFlippedThisPhase = false,
+                emergencyExitOpen = false,
+            ),
+        )
     }
 }

@@ -22,6 +22,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -41,7 +43,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import android.util.Log
 import com.shuuchuu.app.core.permission.PermissionIntents
+import com.shuuchuu.app.core.designsystem.ShuuchuuHaptics
 import com.shuuchuu.app.core.designsystem.ShuuchuuPalette
+import com.shuuchuu.app.platform.service.SessionDiagnostics
 import com.shuuchuu.app.core.designsystem.ShuuchuuSpacing
 import com.shuuchuu.app.domain.engine.EmergencyCodeGenerator
 import com.shuuchuu.app.domain.model.ShuuchuuMode
@@ -84,6 +88,17 @@ fun LockOverlayScreen(
     var holding by remember { mutableStateOf(false) }
     var emergencyOpenCount by remember { mutableIntStateOf(0) }
     var showEmergency by remember { mutableStateOf(false) }
+    val emergencyOpen = holding || showEmergency
+    val context = LocalContext.current
+    // Getar peringatan flip mati total selama escape dibuka
+    // (tahan sudut/dialog/mengetik); service membaca flag ini.
+    SideEffect { SessionDiagnostics.emergencyExitOpen = emergencyOpen }
+    LaunchedEffect(emergencyOpen) {
+        if (emergencyOpen) ShuuchuuHaptics(context).cancel()
+    }
+    DisposableEffect(Unit) {
+        onDispose { SessionDiagnostics.emergencyExitOpen = false }
+    }
 
     LaunchedEffect(holding) {
         if (!holding) {
@@ -201,7 +216,6 @@ fun LockOverlayScreen(
                 }
             }
             if (snapshot.awaitingRewardGate) {
-                val context = LocalContext.current
                 Button(
                     onClick = {
                         for (intent in

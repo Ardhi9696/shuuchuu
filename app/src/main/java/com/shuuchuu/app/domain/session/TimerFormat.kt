@@ -33,6 +33,23 @@ object TimerFormat {
     /** Detik overtime → "+mm:ss" (BR-07, maksimal +30:00). */
     fun formatOvertimeSec(overtimeSec: Long): String =
         "+" + formatMmSs(overtimeSec)
+
+    /**
+     * Sisa menit ceil untuk teks notifikasi persisten. Notifikasi
+     * hanya di-posting ulang saat menit berubah (anti-flicker), jadi
+     * teks mm:ss presisi akan basi sampai semenit (bug POCO 1.0.7:
+     * "Sisa 10:00" saat pill 09:22). Teks menit ceil selalu benar
+     * sepanjang menit tampilnya: 09:22 -> 10 mnt, 09:00 -> 9 mnt.
+     */
+    fun ceilRemainingMinutes(remainingMs: Long): Long =
+        if (remainingMs <= 0L) 0L else (remainingMs + 59_999L) / 60_000L
+
+    fun formatRemainingMinutes(remainingMs: Long): String =
+        "${ceilRemainingMinutes(remainingMs)} mnt"
+
+    /** Short critical text capsule Live Updates, sinkron menit ceil. */
+    fun formatShortRemainingMinutes(remainingMs: Long): String =
+        "${ceilRemainingMinutes(remainingMs)}m"
 }
 
 /**

@@ -184,7 +184,8 @@ object ShuuchuuNotifications {
                 it.overtimeSec > 0 ->
                     "Overtime $timerText · ${it.presetName}"
                 else ->
-                    "Sisa $timerText · ${it.presetName}"
+                    "Sisa ${TimerFormat.formatRemainingMinutes(it.remainingMs)}" +
+                        " · ${it.presetName}"
             }
         } ?: "Timer fokus berjalan"
         val builder = NotificationCompat.Builder(context, CHANNEL_SESSION)
@@ -222,6 +223,11 @@ object ShuuchuuNotifications {
                         snapshot?.awaitingConfirm == true ||
                             snapshot?.awaitingFocusDecision == true -> "Oke"
                         pausedForFlip -> "Flip"
+                        snapshot != null && snapshot.overtimeSec > 0 -> timerText
+                        snapshot != null ->
+                            TimerFormat.formatShortRemainingMinutes(
+                                snapshot.remainingMs,
+                            )
                         else -> timerText
                     },
                 )

@@ -170,7 +170,9 @@ class ShuuchuuMonitorService : Service() {
         }
         flipPhoneMonitor.onFlipEvent = { event ->
             when (event) {
-                FlipEvent.WARN -> ShuuchuuHaptics(this).play(com.shuuchuu.app.core.designsystem.ShuuchuuHapticPattern.FLIP_REMINDER)
+                FlipEvent.WARN -> if (!SessionDiagnostics.emergencyExitOpen) {
+                    ShuuchuuHaptics(this).play(com.shuuchuu.app.core.designsystem.ShuuchuuHapticPattern.FLIP_REMINDER)
+                }
                 FlipEvent.GRACE_EXPIRED -> scope.launch {
                     runCatching { orchestrator.markCurrentPhaseUnclean() }
                         .onFailure { Log.e(TAG, "Menandai fase tidak bersih gagal", it) }
@@ -454,7 +456,15 @@ class ShuuchuuMonitorService : Service() {
             dynamicIslandEnabled = prefs.dynamicIslandEnabled,
             ownActivityForeground =
                 SessionDiagnostics.activityForeground,
+            promotedLiveUpdateActive =
+                ShuuchuuNotifications.canPostLiveUpdates(this),
         )
+        SessionDiagnostics.indicatorMode = when {
+            ShuuchuuNotifications.canPostLiveUpdates(this) ->
+                "Live Updates OS (pill overlay disembunyikan)"
+            prefs.dynamicIslandEnabled -> "pill overlay"
+            else -> "notifikasi saja (Dynamic Island mati)"
+        }
         // Hysteresis anti-flicker: HIDE harus stabil beberapa tick
         // sebelum pill dilepas; panggilan aktif langsung hide.
         val decision = overlayStabilizer.next(
@@ -542,7 +552,11 @@ class ShuuchuuMonitorService : Service() {
             nowMs = now,
             callActive = callStateMonitor.isCallActive(),
             hasFlippedThisPhase = flipHasFlippedThisPhase,
+            emergencyExitOpen = SessionDiagnostics.emergencyExitOpen,
         )
+        if (SessionDiagnostics.emergencyExitOpen) {
+            ShuuchuuHaptics(this).cancel()
+        }
         val pausedNow = decision == RequiredFlipDecision.PAUSED_GRACE ||
             decision == RequiredFlipDecision.PAUSED_BUZZ
         if (pausedNow != flipPausedForNotification) {

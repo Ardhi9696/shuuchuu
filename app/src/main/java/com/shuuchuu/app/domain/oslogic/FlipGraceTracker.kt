@@ -105,6 +105,7 @@ object RequiredFlipPolicy {
         nowMs: Long,
         callActive: Boolean,
         hasFlippedThisPhase: Boolean,
+        emergencyExitOpen: Boolean = false,
     ): RequiredFlipDecision {
         if (!enabled || callActive) return RequiredFlipDecision.QUIET
         if (mode != ShuuchuuMode.OFFLINE_REST &&
@@ -113,6 +114,11 @@ object RequiredFlipPolicy {
             return RequiredFlipDecision.QUIET
         }
         if (faceDown == true) return RequiredFlipDecision.QUIET
+        // Emergency Exit dibuka (tahan sudut/dialog kode/mengetik):
+        // timer tetap pause selama belum telungkup, tetapi getar
+        // peringatan mati total sampai dialog ditutup (bug POCO
+        // 1.0.7: getar mengganggu pengetikan kode escape).
+        if (emergencyExitOpen) return RequiredFlipDecision.PAUSED_GRACE
         val since = liftedSinceMs ?: return RequiredFlipDecision.GRACE
         val grace = if (hasFlippedThisPhase) REGRACE_MS else GRACE_MS
         // Flip-to-Tick: timer pause selama belum telungkup, termasuk grace.

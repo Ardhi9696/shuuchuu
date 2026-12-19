@@ -22,6 +22,12 @@ object SessionDiagnostics {
     @Volatile var lastForegroundPackage: String = "-"
     @Volatile var lastUpdatedEpochMs: Long = 0L
 
+    /** True selama tahan sudut/dialog kode Emergency Exit terbuka. */
+    @Volatile var emergencyExitOpen: Boolean = false
+
+    /** Indikator timer aktif: Live Updates OS atau pill overlay. */
+    @Volatile var indicatorMode: String = "pill overlay"
+
     /** Hitungan stabilitas sesi terakhir (anti-flicker 1.0.6). */
     @Volatile var islandInstalls: Int = 0
     @Volatile var islandRemovals: Int = 0
@@ -57,6 +63,8 @@ object SessionDiagnostics {
             "aplikasi depan terdeteksi=$lastForegroundPackage; " +
             "island dipasang=${islandInstalls}x dilepas=${islandRemovals}x " +
             "(alasan lepas terakhir: $lastIslandRemovalReason); " +
-            "notifikasi diposting=${notificationPosts}x."
+            "notifikasi diposting=${notificationPosts}x; " +
+            "indikator timer=$indicatorMode; " +
+            "emergency exit terbuka=$emergencyExitOpen."
     }
 }
