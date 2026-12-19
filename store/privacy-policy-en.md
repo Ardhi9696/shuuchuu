@@ -77,6 +77,7 @@ Each permission is used only on-device:
 - **Run at Boot** (`RECEIVE_BOOT_COMPLETED`) — restores a running
   session and reschedules the bedtime reminder after a restart.
 - **Vibration** (`VIBRATE`) — haptic patterns marking phase changes.
+- **Wake lock** (`WAKE_LOCK`) — keeps the strict-discipline lock-mode flip sensor/timer running, timed out at max 30 minutes.
 - **Foreground service** — keeps the phase countdown and lock screen
   running during a session you started yourself, with an always-visible
   persistent notification.

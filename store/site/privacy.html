@@ -64,6 +64,7 @@ Setiap izin hanya dipakai di perangkat:</p>
 <li><strong>Status Telepon</strong> (<code>READ_PHONE_STATE</code>, opsional) — mendeteksi panggilan masuk agar layar kunci otomatis menyingkir. Nomor telepon tidak dibaca atau disimpan.</li>
 <li><strong>Mulai Saat Boot</strong> (<code>RECEIVE_BOOT_COMPLETED</code>) — memulihkan sesi yang sedang berjalan dan menjadwalkan ulang pengingat tidur setelah perangkat dinyalakan ulang.</li>
 <li><strong>Getar</strong> (<code>VIBRATE</code>) — pola getar penanda perpindahan fase.</li>
+<li><strong>Wake lock</strong> (<code>WAKE_LOCK</code>) — sensor flip/timer mode kunci disiplin ketat, ter-timeout maks 30 menit.</li>
 <li><strong>Foreground service</strong> — menjaga hitung mundur fase dan layar kunci tetap berjalan selama sesi yang Anda mulai sendiri, dengan notifikasi persisten yang selalu terlihat.</li>
 </ul>
 <p>Shuuchuu tidak menggunakan layanan aksesibilitas, tidak menjadi administrator
@@ -138,6 +139,7 @@ permission is used only on-device:</p>
 <li><strong>Phone State</strong> (<code>READ_PHONE_STATE</code>, optional) — detects incoming calls so the lock screen steps aside automatically. Phone numbers are never read or stored.</li>
 <li><strong>Run at Boot</strong> (<code>RECEIVE_BOOT_COMPLETED</code>) — restores a running session and reschedules the bedtime reminder after a restart.</li>
 <li><strong>Vibration</strong> (<code>VIBRATE</code>) — haptic patterns marking phase changes.</li>
+<li><strong>Wake lock</strong> (<code>WAKE_LOCK</code>) — strict-discipline lock-mode flip sensor/timer, timed out at max 30 minutes.</li>
 <li><strong>Foreground service</strong> — keeps the phase countdown and lock screen running during a session you started yourself, with an always-visible persistent notification.</li>
 </ul>
 <p>Shuuchuu does not use an accessibility service, does not act as a device
