@@ -30,6 +30,12 @@ enum class ShuuchuuHapticPattern(val timingsMs: LongArray, val amplitudes: IntAr
 
     /** Pengingat Flip Phone (grace period): 1x singkat. */
     FLIP_REMINDER(longArrayOf(0, 60), intArrayOf(0, 160)),
+
+    /** Flip wajib belum telungkup: waveform berdenyut 280/140/280/450. */
+    FLIP_REQUIRED(longArrayOf(0, 280, 140, 280, 450), intArrayOf(0, 200, 0, 200, 0)),
+
+    /** Konfirmasi telungkup terdeteksi: 60 ms. */
+    FLIP_CONFIRMED(longArrayOf(0, 60), intArrayOf(0, 180)),
     ;
 
     companion object {

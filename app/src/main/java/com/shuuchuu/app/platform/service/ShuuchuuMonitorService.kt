@@ -95,6 +95,9 @@ class ShuuchuuMonitorService : Service() {
     private var flipLiftedSinceMs: Long? = null
     private var flipHasFlippedThisPhase = false
     private var flipLastBuzzMs = 0L
+    private var flipWasFaceDown = false
+    private var flipLastReconcileMs = 0L
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -106,6 +109,11 @@ class ShuuchuuMonitorService : Service() {
                     overlayWindowManager.hide()
                 }
                 Intent.ACTION_SCREEN_ON -> screenOn = true
+                Intent.ACTION_USER_PRESENT -> {
+                    // Unlock di mode kunci: re-cek overlay+sensor tick berikut.
+                    screenOn = true
+                    flipPhaseKey = null
+                }
             }
         }
     }
@@ -121,6 +129,7 @@ class ShuuchuuMonitorService : Service() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
             },
         )
         overlayWindowManager.onEmergencyExit = {
@@ -183,6 +192,7 @@ class ShuuchuuMonitorService : Service() {
         overlayWindowManager.onChooseRest = null
         flipPhoneMonitor.stop()
         flipPhoneMonitor.onFlipEvent = null
+        releaseWakeLock()
         runCatching { unregisterReceiver(screenReceiver) }
             .onFailure { Log.w(TAG, "Unregister receiver layar gagal", it) }
         scope.cancel()
@@ -233,11 +243,20 @@ class ShuuchuuMonitorService : Service() {
                 return
             }
             reconcileOsFeatures(currentPrefs)
-            delay(TICK_MS)
+            // Polling 300 ms khusus mode kunci layar menyala (overlay
+            // responsif); mode lain 600 ms demi baterai.
+            delay(
+                if (screenOn && currentPrefs.activeMode.isLockMode) {
+                    LOCK_TICK_MS
+                } else {
+                    TICK_MS
+                },
+            )
         }
     }
 
     private suspend fun shutdown(prefs: SessionPreferences) {
+        releaseWakeLock()
         overlayWindowManager.hide()
         flipPhoneMonitor.stop()
         phaseAlarmScheduler.cancel()
@@ -305,7 +324,7 @@ class ShuuchuuMonitorService : Service() {
                 Intent(this, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                 },
             )
         }.onFailure { error ->
@@ -380,12 +399,13 @@ class ShuuchuuMonitorService : Service() {
         overlayWindowManager.apply(decision)
     }
 
-    private fun reconcileFlip(prefs: SessionPreferences) {
+    private suspend fun reconcileFlip(prefs: SessionPreferences) {
         val inRest = prefs.activeMode == ShuuchuuMode.OFFLINE_REST ||
             prefs.activeMode == ShuuchuuMode.COOLDOWN
         val shouldRun = inRest &&
             (prefs.flipPhoneEnabled || prefs.flipRequiredEnabled)
         if (!shouldRun) {
+            releaseWakeLock()
             if (flipPhoneMonitor.isRunning) flipPhoneMonitor.stop()
             flipPhaseKey = null
             flipLiftedSinceMs = null
@@ -405,8 +425,26 @@ class ShuuchuuMonitorService : Service() {
             flipHasFlippedThisPhase = false
         }
         // Flip wajib: getar berdenyut sampai telungkup.
+        acquireWakeLockIfNeeded(prefs)
         val now = android.os.SystemClock.elapsedRealtime()
-        val faceDown = flipPhoneMonitor.isFaceDown
+        // Proximity near menguatkan face-down bila tersedia; tanpa
+        // sensor proximity, face-down gravitasi saja yang menentukan.
+        val gravityFaceDown = flipPhoneMonitor.isFaceDown
+        val proximityNear = flipPhoneMonitor.isProximityNear
+        val faceDown = when {
+            gravityFaceDown != true -> gravityFaceDown
+            proximityNear == null -> true
+            else -> proximityNear
+        }
+        if (faceDown == true && !flipWasFaceDown &&
+            prefs.flipRequiredEnabled
+        ) {
+            ShuuchuuHaptics(this).play(
+                com.shuuchuu.app.core.designsystem
+                    .ShuuchuuHapticPattern.FLIP_CONFIRMED,
+            )
+        }
+        flipWasFaceDown = faceDown == true
         if (faceDown == true) {
             flipHasFlippedThisPhase = true
             flipLiftedSinceMs = null
@@ -422,15 +460,57 @@ class ShuuchuuMonitorService : Service() {
             callActive = callStateMonitor.isCallActive(),
             hasFlippedThisPhase = flipHasFlippedThisPhase,
         )
-        if (decision == RequiredFlipDecision.BUZZ && screenOn &&
+        // Flip-to-Tick: pause timer selama belum telungkup.
+        if (decision == RequiredFlipDecision.PAUSED_GRACE ||
+            decision == RequiredFlipDecision.PAUSED_BUZZ
+        ) {
+            val delta = if (flipLastReconcileMs > 0L) {
+                (now - flipLastReconcileMs).coerceIn(0L, 2_000L)
+            } else {
+                LOCK_TICK_MS
+            }
+            runCatching { orchestrator.pausePhaseForFlip(delta) }
+                .onFailure { Log.e(TAG, "Pause flip gagal", it) }
+        }
+        flipLastReconcileMs = now
+        if (decision == RequiredFlipDecision.PAUSED_BUZZ && screenOn &&
             now - flipLastBuzzMs >= FLIP_BUZZ_INTERVAL_MS
         ) {
             flipLastBuzzMs = now
             ShuuchuuHaptics(this).play(
                 com.shuuchuu.app.core.designsystem
-                    .ShuuchuuHapticPattern.FLIP_REMINDER,
+                    .ShuuchuuHapticPattern.FLIP_REQUIRED,
             )
         }
+    }
+
+    /**
+     * PARTIAL_WAKE_LOCK ter-timeout maks 30 menit, hanya mode kunci
+     * disiplin ketat, agar sensor/timer tidak dibekukan OEM.
+     */
+    private fun acquireWakeLockIfNeeded(prefs: SessionPreferences) {
+        if (!prefs.flipRequiredEnabled) {
+            releaseWakeLock()
+            return
+        }
+        if (wakeLock?.isHeld == true) return
+        val power = getSystemService(PowerManager::class.java) ?: return
+        runCatching {
+            wakeLock = power.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "shuuchuu:flip-strict",
+            ).apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }.onFailure { Log.w(TAG, "Wake lock flip gagal", it) }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }.onFailure { Log.w(TAG, "Release wake lock gagal", it) }
+        wakeLock = null
     }
 
     private fun seedSystemWhitelist() {
@@ -454,7 +534,9 @@ class ShuuchuuMonitorService : Service() {
 
         /** Polling UsageEvents 600 ms hanya saat layar menyala. */
         const val TICK_MS = 600L
-        const val FLIP_BUZZ_INTERVAL_MS = 2_000L
+        const val LOCK_TICK_MS = 300L
+        const val FLIP_BUZZ_INTERVAL_MS = 1_200L
+        const val WAKE_LOCK_TIMEOUT_MS = 30L * 60L * 1_000L
     }
 }
 

@@ -386,6 +386,24 @@ class SessionOrchestrator(
     /** Satu tick timer; dipanggil UI berkala selama sesi aktif. */
     suspend fun tick(): OrchestratorOutcome = mutex.withLock { tickLocked() }
 
+    /**
+     * Flip-to-Tick Disiplin Ketat: timer istirahat/transisi pause
+     * selama HP belum telungkup. Akhir fase digeser, awal tetap
+     * sehingga hard-timeout BR-09 30 menit tetap failsafe dan EXP
+     * dari durasi terencana tidak bertambah.
+     */
+    suspend fun pausePhaseForFlip(deltaMs: Long): OrchestratorOutcome =
+        mutex.withLock {
+            val prefs = currentPreferences()
+            if ((prefs.activeMode == ShuuchuuMode.OFFLINE_REST ||
+                    prefs.activeMode == ShuuchuuMode.COOLDOWN) &&
+                prefs.pendingTransitionTo == null
+            ) {
+                preferencesStore.shiftPhaseEndForFlipPause(deltaMs)
+            }
+            runningOutcome()
+        }
+
     /** User memilih overtime saat FOCUS menyentuh 00:00 (BR-07). */
     suspend fun chooseOvertime(): OrchestratorOutcome = mutex.withLock {
         val prefs = currentPreferences()
@@ -582,8 +600,9 @@ class SessionOrchestrator(
                 } else {
                     0L
                 },
-                plannedPhaseMs =
-                    (prefs.phaseEndEpochMs - prefs.phaseStartEpochMs).coerceAtLeast(0L),
+                plannedPhaseMs = (prefs.phaseEndEpochMs -
+                    prefs.phaseStartEpochMs - prefs.flipPausedMs)
+                    .coerceAtLeast(0L),
             ),
             phaseChanged = phaseChanged,
             transition = transition,
@@ -611,8 +630,9 @@ class SessionOrchestrator(
         check(mode != ShuuchuuMode.STANDBY) { "Tidak ada fase aktif untuk ditutup" }
         val preset = presetById(prefs.activePresetId)
         val cyclesPerBlock = preset?.cyclesPerBlock ?: 1
-        val plannedSec =
-            ((prefs.phaseEndEpochMs - prefs.phaseStartEpochMs) / 1_000L).coerceAtLeast(0L)
+        val plannedSec = ((prefs.phaseEndEpochMs -
+            prefs.phaseStartEpochMs - prefs.flipPausedMs) / 1_000L)
+            .coerceAtLeast(0L)
         val elapsedSec = elapsedPhaseSec(prefs)
         val todayStr = today().toString()
         // TC-DT-03: pencatatan mengikuti tanggal MULAI fase, bukan

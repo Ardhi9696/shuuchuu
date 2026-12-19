@@ -80,6 +80,7 @@ tanpa izin apa pun. Setiap izin hanya dipakai di perangkat:
   yang sedang berjalan dan menjadwalkan ulang pengingat tidur
   setelah perangkat dinyalakan ulang.
 - **Getar** (`VIBRATE`) — pola getar penanda perpindahan fase.
+- **Wake lock** (`WAKE_LOCK`) — menjaga sensor flip/timer mode kunci disiplin ketat tetap berjalan, ter-timeout maks 30 menit.
 - **Foreground service** — menjaga hitung mundur fase dan layar
   kunci tetap berjalan selama sesi yang Anda mulai sendiri, dengan
   notifikasi persisten yang selalu terlihat.

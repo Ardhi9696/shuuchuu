@@ -34,6 +34,8 @@ data class SessionPreferences(
     val phaseEndElapsedMs: Long = 0L,
     val phaseStartEpochMs: Long = 0L,
     val phaseEndEpochMs: Long = 0L,
+    /** Akumulasi pause Flip-to-Tick fase ini (tidak menambah EXP). */
+    val flipPausedMs: Long = 0L,
     val isOvertime: Boolean = false,
     val currentPhaseClean: Boolean = true,
     val blockedNotifCounter: Int = 0,
@@ -135,6 +137,7 @@ class SessionPreferencesDataStore @Inject constructor(
             prefs[Keys.PHASE_END_ELAPSED_MS] = anchors.phaseEndElapsedMs
             prefs[Keys.PHASE_START_EPOCH_MS] = anchors.phaseStartEpochMs
             prefs[Keys.PHASE_END_EPOCH_MS] = anchors.phaseEndEpochMs
+            prefs[Keys.FLIP_PAUSED_MS] = 0L
             prefs[Keys.IS_OVERTIME] = false
             prefs[Keys.CURRENT_PHASE_CLEAN] = true
             prefs[Keys.SLEEP_NIGHT_DATE] = sleepNightDate
@@ -173,6 +176,19 @@ class SessionPreferencesDataStore @Inject constructor(
             prefs[Keys.FOCUS_GATE_BYPASSED] = false
             prefs.remove(Keys.PENDING_TRANSITION_TO)
             prefs.remove(Keys.PENDING_TRANSITION_SINCE_EPOCH_MS)
+        }
+    }
+
+    /** Geser akhir fase karena pause flip; awal tetap (hard-timeout utuh). */
+    suspend fun shiftPhaseEndForFlipPause(deltaMs: Long) {
+        if (deltaMs <= 0L) return
+        dataStore.edit { prefs ->
+            prefs[Keys.PHASE_END_ELAPSED_MS] =
+                (prefs[Keys.PHASE_END_ELAPSED_MS] ?: 0L) + deltaMs
+            prefs[Keys.PHASE_END_EPOCH_MS] =
+                (prefs[Keys.PHASE_END_EPOCH_MS] ?: 0L) + deltaMs
+            prefs[Keys.FLIP_PAUSED_MS] =
+                (prefs[Keys.FLIP_PAUSED_MS] ?: 0L) + deltaMs
         }
     }
 
@@ -348,6 +364,7 @@ class SessionPreferencesDataStore @Inject constructor(
         val DND_ENABLED = booleanPreferencesKey("dnd_enabled")
         val DYNAMIC_ISLAND_ENABLED = booleanPreferencesKey("dynamic_island_enabled")
         val FLIP_REQUIRED_ENABLED = booleanPreferencesKey("flip_required_enabled")
+        val FLIP_PAUSED_MS = longPreferencesKey("flip_paused_ms")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val LAST_USAGE_ROLLUP_DATE = stringPreferencesKey("last_usage_rollup_date")
@@ -398,6 +415,7 @@ internal fun Preferences.toSessionPreferences(): SessionPreferences {
         dndEnabled = this[keys.DND_ENABLED] ?: defaults.dndEnabled,
         dynamicIslandEnabled = this[keys.DYNAMIC_ISLAND_ENABLED] ?: defaults.dynamicIslandEnabled,
         flipRequiredEnabled = this[keys.FLIP_REQUIRED_ENABLED] ?: defaults.flipRequiredEnabled,
+        flipPausedMs = this[keys.FLIP_PAUSED_MS] ?: 0L,
         themeMode = ThemeSelectionPolicy.initialTheme(this[keys.THEME_MODE]),
         onboardingCompleted = this[keys.ONBOARDING_COMPLETED] ?: defaults.onboardingCompleted,
         lastUsageRollupDate = this[keys.LAST_USAGE_ROLLUP_DATE] ?: defaults.lastUsageRollupDate,

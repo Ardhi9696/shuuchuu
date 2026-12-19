@@ -26,6 +26,12 @@ class FlipPhoneMonitor @Inject constructor(
 
     private val tracker = FlipGraceTracker()
     private var sensorManager: SensorManager? = null
+    private var proximitySensor: Sensor? = null
+
+    /** Proximity near; null bila sensor tidak tersedia/belum sampel. */
+    @Volatile
+    var isProximityNear: Boolean? = null
+        private set
     private var usingAccelerometer = false
     private val filtered = FloatArray(3)
     private var hasFilteredSample = false
@@ -62,6 +68,8 @@ class FlipPhoneMonitor @Inject constructor(
             return
         }
         usingAccelerometer = gravity == null
+        proximitySensor = manager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        isProximityNear = null
         hasFilteredSample = false
         tracker.reset()
         isFaceDown = null
@@ -76,6 +84,15 @@ class FlipPhoneMonitor @Inject constructor(
             sensorManager = null
             return
         }
+        proximitySensor?.let { proximity ->
+            val ok = manager.registerListener(
+                this, proximity, SensorManager.SENSOR_DELAY_NORMAL,
+            )
+            if (!ok) {
+                Log.w(TAG, "Registrasi proximity gagal; fallback face-down")
+                isProximityNear = null
+            }
+        }
         isRunning = true
     }
 
@@ -83,6 +100,8 @@ class FlipPhoneMonitor @Inject constructor(
         if (!isRunning) return
         sensorManager?.unregisterListener(this)
         sensorManager = null
+        proximitySensor = null
+        isProximityNear = null
         isRunning = false
         tracker.reset()
     }
@@ -93,6 +112,10 @@ class FlipPhoneMonitor @Inject constructor(
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type == Sensor.TYPE_PROXIMITY) {
+            isProximityNear = event.values[0] < event.sensor.maximumRange
+            return
+        }
         val (x, y, z) = if (usingAccelerometer) {
             // Low-pass sederhana untuk memisahkan gravitasi dari gerak.
             if (!hasFilteredSample) {

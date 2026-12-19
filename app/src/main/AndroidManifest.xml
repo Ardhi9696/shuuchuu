@@ -34,6 +34,9 @@
     <!-- Pola getar perpindahan fase + peringatan flip. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Wake lock ter-timeout maks 30 menit mode kunci disiplin ketat. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Deteksi aplikasi foreground (UsageEvents) untuk overlay. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"

@@ -85,7 +85,7 @@ class FlipGraceTracker(
     }
 }
 
-enum class RequiredFlipDecision { QUIET, GRACE, BUZZ }
+enum class RequiredFlipDecision { QUIET, GRACE, BUZZ, PAUSED_GRACE, PAUSED_BUZZ }
 
 /**
  * Flip wajib istirahat (permintaan user 2026-12-19): di OFFLINE_REST/
@@ -115,10 +115,11 @@ object RequiredFlipPolicy {
         if (faceDown == true) return RequiredFlipDecision.QUIET
         val since = liftedSinceMs ?: return RequiredFlipDecision.GRACE
         val grace = if (hasFlippedThisPhase) REGRACE_MS else GRACE_MS
+        // Flip-to-Tick: timer pause selama belum telungkup, termasuk grace.
         return if (nowMs - since >= grace) {
-            RequiredFlipDecision.BUZZ
+            RequiredFlipDecision.PAUSED_BUZZ
         } else {
-            RequiredFlipDecision.GRACE
+            RequiredFlipDecision.PAUSED_GRACE
         }
     }
 }

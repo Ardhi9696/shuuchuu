@@ -858,7 +858,7 @@ private fun LockSensorSection(
             onCheckedChange = onDnd,
         )
         ToggleRow(
-            label = "Wajib flip saat istirahat",
+            label = "Disiplin Ketat — wajib flip saat istirahat",
             checked = prefs.flipRequiredEnabled,
             onCheckedChange = onFlipRequired,
         )
@@ -1009,7 +1009,13 @@ private fun PermissionSection(
                 "Shuuchuu dan aktifkan \"Floating notifications\" / " +
                 "\"Notifikasi melayang\" bila menu itu ada. " +
                 "Dynamic Island tetap menjadi jaminan floating " +
-                "selama izin overlay aktif.",
+                "selama izin overlay aktif. Checklist HyperOS/MIUI " +
+                "bila auto-launch/floating ditahan: aktifkan " +
+                "\"Floating notifications\", \"Display pop-up " +
+                "windows in background\" / \"Tampilkan jendela " +
+                "pop-up di latar belakang\", Autostart, dan " +
+                "baterai \"No restrictions\" / \"Tanpa batasan\" " +
+                "untuk Shuuchuu bila menu-menu itu ada.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

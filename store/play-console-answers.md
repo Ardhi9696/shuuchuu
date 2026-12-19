@@ -108,6 +108,7 @@ disclosure di dalam aplikasi; timer dasar berjalan tanpa izin apa pun.
 | `READ_PHONE_STATE` (opsional) | Mendeteksi panggilan masuk agar overlay menyingkir seketika. Nomor telepon tidak dibaca/disimpan. |
 | `RECEIVE_BOOT_COMPLETED` | Memulihkan sesi berjalan dan menjadwalkan ulang pengingat tidur setelah reboot. |
 | `VIBRATE` | Pola getar penanda perpindahan fase. |
+| `WAKE_LOCK` | PARTIAL_WAKE_LOCK ter-timeout maks 30 menit hanya selama mode kunci disiplin ketat (sensor flip + timer). |
 
 Yang **sengaja tidak diminta**: `INTERNET`,
 `ACCESS_NETWORK_STATE`, `QUERY_ALL_PACKAGES`, accessibility service,

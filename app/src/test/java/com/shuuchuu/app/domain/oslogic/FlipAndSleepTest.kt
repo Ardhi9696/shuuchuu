@@ -159,16 +159,16 @@ class FlipAndSleepTest {
         ) = RequiredFlipPolicy.decide(
             enabled, mode, faceDown, since, now, call, flipped,
         )
-        assertEquals(RequiredFlipDecision.GRACE, decide(false, 0L, 9_999L))
-        assertEquals(RequiredFlipDecision.BUZZ, decide(false, 0L, 10_000L))
+        assertEquals(RequiredFlipDecision.PAUSED_GRACE, decide(false, 0L, 9_999L))
+        assertEquals(RequiredFlipDecision.PAUSED_BUZZ, decide(false, 0L, 10_000L))
         assertEquals(RequiredFlipDecision.QUIET, decide(true, 0L, 20_000L))
         // Diangkat lagi: grace pendek 5 detik lalu getar lagi.
         assertEquals(
-            RequiredFlipDecision.GRACE,
+            RequiredFlipDecision.PAUSED_GRACE,
             decide(false, 20_000L, 24_999L, flipped = true),
         )
         assertEquals(
-            RequiredFlipDecision.BUZZ,
+            RequiredFlipDecision.PAUSED_BUZZ,
             decide(false, 20_000L, 25_000L, flipped = true),
         )
         assertEquals(
