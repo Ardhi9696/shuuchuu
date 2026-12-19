@@ -104,6 +104,7 @@ fun ShuuchuuApp(viewModel: ShuuchuuViewModel) {
                         wakeMinute = state.preferences.wakeMinute,
                         onEmergencyExit = viewModel::emergencyExit,
                         onConfirmTransition = viewModel::confirmTransition,
+                        flipRequired = state.preferences.flipRequiredEnabled,
                     )
                     ShuuchuuMode.STANDBY -> StandbyScaffold(state, viewModel)
                 }
@@ -326,6 +327,7 @@ private fun StandbyScaffold(state: ShuuchuuUiState, viewModel: ShuuchuuViewModel
                     onFlipPhone = viewModel::setFlipPhone,
                     onDnd = viewModel::setDnd,
                     onDynamicIsland = viewModel::setDynamicIsland,
+                    onFlipRequired = viewModel::setFlipRequired,
                     onRequestPermission = viewModel::requestPermission,
                     onSleepScheduleEnabled = viewModel::setSleepScheduleEnabled,
                     onUpdateSleepSchedule = viewModel::updateSleepSchedule,

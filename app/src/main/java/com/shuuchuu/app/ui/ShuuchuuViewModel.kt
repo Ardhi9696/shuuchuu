@@ -304,6 +304,10 @@ class ShuuchuuViewModel @Inject constructor(
         preferencesStore.setDynamicIslandEnabled(enabled)
     }
 
+    fun setFlipRequired(enabled: Boolean) = updateToggle {
+        preferencesStore.setFlipRequiredEnabled(enabled)
+    }
+
     private fun updateToggle(action: suspend () -> Unit) {
         viewModelScope.launch {
             runCatching { action() }

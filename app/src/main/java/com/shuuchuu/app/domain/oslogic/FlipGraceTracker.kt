@@ -1,5 +1,7 @@
 package com.shuuchuu.app.domain.oslogic
 
+import com.shuuchuu.app.domain.model.ShuuchuuMode
+
 /** Peristiwa dari pelacak grace period Flip Phone (BR-15). */
 enum class FlipEvent {
     /** Tidak ada peristiwa baru. */
@@ -80,5 +82,43 @@ class FlipGraceTracker(
          */
         fun isFaceDown(x: Float, y: Float, z: Float): Boolean =
             z < -8.0f && kotlin.math.abs(x) < 4.0f && kotlin.math.abs(y) < 4.0f
+    }
+}
+
+enum class RequiredFlipDecision { QUIET, GRACE, BUZZ }
+
+/**
+ * Flip wajib istirahat (permintaan user 2026-12-19): di OFFLINE_REST/
+ * COOLDOWN, grace 10 detik untuk membalik HP; lewat itu getar
+ * berdenyut sampai telungkup. Diangkat lagi -> grace pendek lalu
+ * getar lagi. Panggilan aktif selalu diam.
+ */
+object RequiredFlipPolicy {
+    const val GRACE_MS = 10_000L
+    const val REGRACE_MS = 5_000L
+
+    fun decide(
+        enabled: Boolean,
+        mode: ShuuchuuMode,
+        faceDown: Boolean?,
+        liftedSinceMs: Long?,
+        nowMs: Long,
+        callActive: Boolean,
+        hasFlippedThisPhase: Boolean,
+    ): RequiredFlipDecision {
+        if (!enabled || callActive) return RequiredFlipDecision.QUIET
+        if (mode != ShuuchuuMode.OFFLINE_REST &&
+            mode != ShuuchuuMode.COOLDOWN
+        ) {
+            return RequiredFlipDecision.QUIET
+        }
+        if (faceDown == true) return RequiredFlipDecision.QUIET
+        val since = liftedSinceMs ?: return RequiredFlipDecision.GRACE
+        val grace = if (hasFlippedThisPhase) REGRACE_MS else GRACE_MS
+        return if (nowMs - since >= grace) {
+            RequiredFlipDecision.BUZZ
+        } else {
+            RequiredFlipDecision.GRACE
+        }
     }
 }

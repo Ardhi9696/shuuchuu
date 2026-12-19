@@ -126,6 +126,9 @@ class OverlayWindowManager @Inject constructor(
 
     /** Jam bangun untuk microcopy Prepare Sleep di overlay. */
     @Volatile
+    var flipRequired: Boolean = false
+
+    @Volatile
     var wakeHour: Int = 6
 
     @Volatile
@@ -238,6 +241,7 @@ class OverlayWindowManager @Inject constructor(
                                 onConfirmTransition = {
                                     onConfirmTransition?.invoke()
                                 },
+                                flipRequired = flipRequired,
                             )
                         } ?: LockPlaceholder()
                         OverlayDecision.SHOW_FOCUS_INTERCEPT ->

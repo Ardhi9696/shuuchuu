@@ -93,6 +93,7 @@ fun RulesTab(
     onFlipPhone: (Boolean) -> Unit,
     onDnd: (Boolean) -> Unit,
     onDynamicIsland: (Boolean) -> Unit,
+    onFlipRequired: (Boolean) -> Unit,
     onRequestPermission: (PermissionKind) -> Unit,
     onSleepScheduleEnabled: (Boolean) -> Unit,
     onUpdateSleepSchedule: (Int, Int, Int, Int, Int) -> Unit,
@@ -166,6 +167,7 @@ fun RulesTab(
                     onFlipPhone = onFlipPhone,
                     onDnd = onDnd,
                     onDynamicIsland = onDynamicIsland,
+                    onFlipRequired = onFlipRequired,
                 )
             }
             RulesSection.TIDUR -> SectionPage(
@@ -835,6 +837,7 @@ private fun LockSensorSection(
     onFlipPhone: (Boolean) -> Unit,
     onDnd: (Boolean) -> Unit,
     onDynamicIsland: (Boolean) -> Unit,
+    onFlipRequired: (Boolean) -> Unit,
 ) {
     val prefs = state.preferences
     ShuuchuuCard {
@@ -853,6 +856,11 @@ private fun LockSensorSection(
             label = "Jangan Ganggu Otomatis (DND)",
             checked = prefs.dndEnabled,
             onCheckedChange = onDnd,
+        )
+        ToggleRow(
+            label = "Wajib flip saat istirahat",
+            checked = prefs.flipRequiredEnabled,
+            onCheckedChange = onFlipRequired,
         )
         ToggleRow(
             label = "Dynamic Island",

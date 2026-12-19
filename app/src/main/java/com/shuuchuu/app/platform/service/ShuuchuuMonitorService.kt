@@ -17,7 +17,10 @@ import com.shuuchuu.app.data.prefs.SessionPreferencesDataStore
 import com.shuuchuu.app.domain.model.ShuuchuuMode
 import com.shuuchuu.app.domain.oslogic.FlipEvent
 import com.shuuchuu.app.domain.oslogic.OverlayDecision
+import com.shuuchuu.app.MainActivity
 import com.shuuchuu.app.domain.oslogic.OverlayPolicy
+import com.shuuchuu.app.domain.oslogic.RequiredFlipDecision
+import com.shuuchuu.app.domain.oslogic.RequiredFlipPolicy
 import com.shuuchuu.app.domain.session.OrchestratorOutcome
 import com.shuuchuu.app.domain.session.SessionOrchestrator
 import com.shuuchuu.app.domain.session.SessionSnapshot
@@ -89,6 +92,9 @@ class ShuuchuuMonitorService : Service() {
     private var lastNotifiedSecond = -1L
     private var lastPhaseEndEpochMs = 0L
     private var flipPhaseKey: String? = null
+    private var flipLiftedSinceMs: Long? = null
+    private var flipHasFlippedThisPhase = false
+    private var flipLastBuzzMs = 0L
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -255,6 +261,9 @@ class ShuuchuuMonitorService : Service() {
                 if (outcome.phaseChanged) {
                     ShuuchuuHaptics(this).playForMode(outcome.snapshot.state.mode)
                     lastNotifiedSecond = -1L
+                    if (outcome.snapshot.state.mode.isLockMode) {
+                        autoLaunchLockScreen()
+                    }
                 }
                 updateNotification(outcome.snapshot)
                 schedulePhaseBackupAlarm(outcome.snapshot)
@@ -279,6 +288,28 @@ class ShuuchuuMonitorService : Service() {
                     ),
                 )
             }
+        }
+    }
+
+    /**
+     * Auto-launch ke layar kunci saat masuk fase kunci (confirm
+     * Istirahat/Transisi, Prepare Sleep mulai). Izin overlay yang
+     * diberikan adalah pengecualian background-activity-launch
+     * Android; showWhenLocked menampilkan di atas lockscreen tanpa
+     * melewati keyguard aman. Bila OEM menahan, kegagalan di-log dan
+     * island/notifikasi/overlay tetap menjadi fallback.
+     */
+    private fun autoLaunchLockScreen() {
+        runCatching {
+            startActivity(
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+            )
+        }.onFailure { error ->
+            Log.w(TAG, "Auto-launch layar kunci ditahan OS/OEM", error)
         }
     }
 
@@ -308,6 +339,7 @@ class ShuuchuuMonitorService : Service() {
 
     /** Overlay, flip, DND — dievaluasi tiap tick, semua degradasi aman. */
     private suspend fun reconcileOsFeatures(prefs: SessionPreferences) {
+        overlayWindowManager.flipRequired = prefs.flipRequiredEnabled
         overlayWindowManager.wakeHour = prefs.wakeHour
         overlayWindowManager.wakeMinute = prefs.wakeMinute
 
@@ -349,21 +381,55 @@ class ShuuchuuMonitorService : Service() {
     }
 
     private fun reconcileFlip(prefs: SessionPreferences) {
-        val shouldRun = prefs.flipPhoneEnabled &&
-            (prefs.activeMode == ShuuchuuMode.OFFLINE_REST ||
-                prefs.activeMode == ShuuchuuMode.COOLDOWN)
+        val inRest = prefs.activeMode == ShuuchuuMode.OFFLINE_REST ||
+            prefs.activeMode == ShuuchuuMode.COOLDOWN
+        val shouldRun = inRest &&
+            (prefs.flipPhoneEnabled || prefs.flipRequiredEnabled)
         if (!shouldRun) {
             if (flipPhoneMonitor.isRunning) flipPhoneMonitor.stop()
             flipPhaseKey = null
+            flipLiftedSinceMs = null
+            flipHasFlippedThisPhase = false
             return
         }
         val phaseKey = "${prefs.activeBlockId}:${prefs.activeMode}:${prefs.cycleIndex}"
         if (!flipPhoneMonitor.isRunning) {
             flipPhoneMonitor.start()
             flipPhaseKey = phaseKey
+            flipLiftedSinceMs = android.os.SystemClock.elapsedRealtime()
+            flipHasFlippedThisPhase = false
         } else if (flipPhaseKey != phaseKey) {
             flipPhoneMonitor.resetPhase()
             flipPhaseKey = phaseKey
+            flipLiftedSinceMs = android.os.SystemClock.elapsedRealtime()
+            flipHasFlippedThisPhase = false
+        }
+        // Flip wajib: getar berdenyut sampai telungkup.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val faceDown = flipPhoneMonitor.isFaceDown
+        if (faceDown == true) {
+            flipHasFlippedThisPhase = true
+            flipLiftedSinceMs = null
+        } else if (flipLiftedSinceMs == null) {
+            flipLiftedSinceMs = now
+        }
+        val decision = RequiredFlipPolicy.decide(
+            enabled = prefs.flipRequiredEnabled,
+            mode = prefs.activeMode,
+            faceDown = faceDown,
+            liftedSinceMs = flipLiftedSinceMs,
+            nowMs = now,
+            callActive = callStateMonitor.isCallActive(),
+            hasFlippedThisPhase = flipHasFlippedThisPhase,
+        )
+        if (decision == RequiredFlipDecision.BUZZ && screenOn &&
+            now - flipLastBuzzMs >= FLIP_BUZZ_INTERVAL_MS
+        ) {
+            flipLastBuzzMs = now
+            ShuuchuuHaptics(this).play(
+                com.shuuchuu.app.core.designsystem
+                    .ShuuchuuHapticPattern.FLIP_REMINDER,
+            )
         }
     }
 
@@ -388,6 +454,7 @@ class ShuuchuuMonitorService : Service() {
 
         /** Polling UsageEvents 600 ms hanya saat layar menyala. */
         const val TICK_MS = 600L
+        const val FLIP_BUZZ_INTERVAL_MS = 2_000L
     }
 }
 

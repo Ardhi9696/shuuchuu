@@ -64,3 +64,5 @@ Jangan menelepon nomor darurat sungguhan untuk D-17.
 | D-41 | Dynamic Island | Biarkan FOCUS lalu REWARD selesai sambil di aplikasi lain | Pill membesar (spring) jadi kartu confirm; tombol Oke/Overtime bekerja; ringtone berhenti setelah confirm; island menyusut ke pill fase berikutnya |
 | D-42 | Dynamic Island | Matikan toggle Dynamic Island di Aturan > Penguncian & Sensor, ulangi sesi | Pill selama sesi hilang, tetapi island tetap membesar meminta confirm saat pindah sesi |
 | D-43 | Floating OEM | Aturan > Status Izin: baca importance kanal alarm, buka Pengaturan Notifikasi | Kanal alarm Tinggi; di HyperOS/MIUI aktifkan "Floating notifications"/"Notifikasi melayang" Shuuchuu bila menu ada, lalu ulangi D-34 |
+| D-44 | Auto-launch + flip wajib | Confirm "Oke, Istirahat" dari island/notifikasi saat di aplikasi lain | Shuuchuu langsung terbuka ke layar kunci istirahat; instruksi "Balik HP-nya" tampil |
+| D-45 | Flip wajib | Masuk Istirahat/Transisi, jangan balik HP >10 detik; lalu telungkupkan; angkat lagi >5 detik | Getar berdenyut tiap ±2 detik sampai telungkup, berhenti seketika saat telungkup, mulai lagi setelah diangkat; telepon masuk tidak digetarkan |

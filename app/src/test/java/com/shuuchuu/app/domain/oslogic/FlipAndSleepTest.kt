@@ -1,5 +1,7 @@
 package com.shuuchuu.app.domain.oslogic
 
+import com.shuuchuu.app.domain.model.ShuuchuuMode
+
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -142,5 +144,44 @@ class FlipAndSleepTest {
             wakeTime = LocalTime.of(12, 0),
         )
         assertEquals(SleepWindow.MAX_LOCK_SEC, window.lockDurationSec)
+    }
+
+    @Test
+    fun `flip wajib grace lalu getar sampai telungkup`() {
+        fun decide(
+            faceDown: Boolean?,
+            since: Long?,
+            now: Long,
+            flipped: Boolean = false,
+            call: Boolean = false,
+            enabled: Boolean = true,
+            mode: ShuuchuuMode = ShuuchuuMode.OFFLINE_REST,
+        ) = RequiredFlipPolicy.decide(
+            enabled, mode, faceDown, since, now, call, flipped,
+        )
+        assertEquals(RequiredFlipDecision.GRACE, decide(false, 0L, 9_999L))
+        assertEquals(RequiredFlipDecision.BUZZ, decide(false, 0L, 10_000L))
+        assertEquals(RequiredFlipDecision.QUIET, decide(true, 0L, 20_000L))
+        // Diangkat lagi: grace pendek 5 detik lalu getar lagi.
+        assertEquals(
+            RequiredFlipDecision.GRACE,
+            decide(false, 20_000L, 24_999L, flipped = true),
+        )
+        assertEquals(
+            RequiredFlipDecision.BUZZ,
+            decide(false, 20_000L, 25_000L, flipped = true),
+        )
+        assertEquals(
+            RequiredFlipDecision.QUIET,
+            decide(false, 0L, 99_000L, call = true),
+        )
+        assertEquals(
+            RequiredFlipDecision.QUIET,
+            decide(false, 0L, 99_000L, enabled = false),
+        )
+        assertEquals(
+            RequiredFlipDecision.QUIET,
+            decide(false, 0L, 99_000L, mode = ShuuchuuMode.FOCUS),
+        )
     }
 }

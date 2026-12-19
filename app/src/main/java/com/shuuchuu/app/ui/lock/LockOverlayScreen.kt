@@ -76,6 +76,7 @@ fun LockOverlayScreen(
     wakeMinute: Int,
     onEmergencyExit: () -> Unit,
     onConfirmTransition: () -> Unit = {},
+    flipRequired: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val mode = snapshot.state.mode
@@ -165,6 +166,19 @@ fun LockOverlayScreen(
                 label = phaseLabel,
                 labelColor = ShuuchuuPalette.LockTextMuted,
             )
+            if (flipRequired &&
+                (mode == ShuuchuuMode.OFFLINE_REST ||
+                    mode == ShuuchuuMode.COOLDOWN) &&
+                !snapshot.awaitingConfirm
+            ) {
+                Text(
+                    text = "Balik HP-nya — layar menghadap bawah. " +
+                        "Getar berhenti begitu HP telungkup.",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ShuuchuuPalette.LockTextPrimary,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Text(
                 text = microcopy,
                 style = MaterialTheme.typography.bodyMedium,

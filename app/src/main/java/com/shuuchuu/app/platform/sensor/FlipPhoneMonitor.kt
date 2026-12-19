@@ -37,6 +37,11 @@ class FlipPhoneMonitor @Inject constructor(
     var isRunning: Boolean = false
         private set
 
+    /** Sampel telungkup terakhir; null sebelum sampel pertama. */
+    @Volatile
+    var isFaceDown: Boolean? = null
+        private set
+
     val graceExpired: Boolean get() = tracker.expired
     val isLifted: Boolean get() = tracker.isLifted
 
@@ -59,6 +64,7 @@ class FlipPhoneMonitor @Inject constructor(
         usingAccelerometer = gravity == null
         hasFilteredSample = false
         tracker.reset()
+        isFaceDown = null
         sensorManager = manager
         val registered = manager.registerListener(
             this,
@@ -102,6 +108,7 @@ class FlipPhoneMonitor @Inject constructor(
             Triple(event.values[0], event.values[1], event.values[2])
         }
         val faceDown = FlipGraceTracker.isFaceDown(x, y, z)
+        isFaceDown = faceDown
         val flipEvent = tracker.onSample(faceDown, SystemClock.elapsedRealtime())
         if (flipEvent != FlipEvent.NONE) {
             onFlipEvent?.invoke(flipEvent)
